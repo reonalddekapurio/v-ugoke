@@ -12,6 +12,7 @@ js/app.js             本体:設定、モデル読み込み、毎フレームの
 js/motion.js          動きの部品:なめらかにするフィルター、まばたき、カメラなしの自然な動き
 js/tracker.js         MediaPipe Face Mesh で顔を読む → 画面基準の値 (yaw, pitch, roll, eyeL/R, mouth…)
 js/lipsync.js         音声ファイルを先に全部読み、口の開き(10ミリ秒ごと)を作る
+js/effects.js         演出(拡大・集中線など11種)。出力キャンバスに直接描く。時刻は自前の時計だけで進む(書き出しと再生が同じ絵になる)
 js/export.js          声+背景動画+モデルを1コマずつ描いてMP4にする(WebCodecs + mp4-muxer)
 js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く

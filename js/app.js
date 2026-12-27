@@ -4,6 +4,7 @@ import { PngEngine, resolveRig, exportRigZip } from './engines/png.js';
 import { readPsd, autoAssign, askMapping, buildRig } from './engines/psd.js';
 import { Live2DEngine } from './engines/live2d.js';
 import { OneEuro, Follow, Blinker, Idle } from './motion.js';
+import { Effects, FX } from './effects.js';
 import { analyse } from './lipsync.js';
 import { canExport, mixdown, renderVideo, seek } from './export.js';
 import { initUI, showTab } from './ui.js';
@@ -26,7 +27,7 @@ const persist = () => saveSettings(S);
 const EXS = [['normal', 'ふつう'], ['happy', 'にっこり'], ['smug', 'ドヤ'], ['surprised', '驚き'], ['annoyed', 'むっ'], ['sweat', '汗'], ['sparkle', 'キラキラ'], ['sleepy', '眠い']];
 let expr = 'normal';
 $('ex').innerHTML = EXS.map(([k, n], i) => `<button class="btn${i ? '' : ' on'}" data-e="${k}" title="キー ${i + 1}">${n}</button>`).join('');
-$('ex').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setExpr(b.dataset.e); });
+$('ex').addEventListener('click', e => { const b = e.target.closest('button'); if (b) userExpr(b.dataset.e); });
 function setExpr(k) { expr = k; for (const b of $('ex').children) b.classList.toggle('on', b.dataset.e === k); }
 
 // ---------- controls ----------
@@ -127,7 +128,8 @@ function stopMic() {
   if (micSrc) { micSrc.disconnect(); micSrc = null; }
   if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
 }
-function pauseAudio() { if (audioEl && !audioEl.paused) audioEl.pause(); $('b-play').textContent = '▶ 再生'; syncVideo(); }
+const playText = on => { for (const k of ['b-play', 'b-play2']) $(k).textContent = on ? '■ 停止' : '▶ 再生'; };
+function pauseAudio() { if (audioEl && !audioEl.paused) audioEl.pause(); playText(false); syncVideo(); }
 // a file and the microphone need a new choice after every reload
 if (S.mouth !== 'cam') S.mouth = 'cam';
 $('s-mouth').value = S.mouth;
@@ -166,35 +168,99 @@ $('f-audio').addEventListener('change', async e => {
   audioSrc = actx.createMediaElementSource(el); audioSrc.connect(voiceGain);
   el.addEventListener('ended', () => {
     if (el !== audioEl) return;
-    $('b-play').textContent = '▶ 再生'; syncVideo();
+    playText(false); syncVideo();
     if (rec && rec.state === 'recording' && $('c-sync').checked) setTimeout(() => { if (rec && rec.state === 'recording') stopRec(); }, 500);
   });
   stopMic(); S.mouth = 'audio'; $('s-mouth').value = 'audio';
-  $('audio-ui').hidden = false; $('b-export-video').disabled = false; $('voice-note').textContent = '波形を押すと、そこから再生できます。';
+  $('audio-ui').hidden = $('mark-ui').hidden = false; $('mark-note').textContent = '再生しながらエフェクトや表情を押すと、その位置を覚えます。書き出した動画にも同じ所で出ます。'; markAt = 0; $('b-export-video').disabled = false; $('voice-note').textContent = '波形を押すと、そこから再生できます。';
   drawWave(); status('音声を読み込みました。「再生」で口の動きを確かめられます');
 });
-$('b-play').addEventListener('click', async () => {
+for (const k of ['b-play', 'b-play2']) $(k).addEventListener('click', async () => {
   if (!audioEl) return; await actx.resume();
   if (!audioEl.paused) { pauseAudio(); return; }
   if (S.mouth !== 'audio') { stopMic(); S.mouth = 'audio'; $('s-mouth').value = 'audio'; }
   await playVoice(audioEl.ended ? 0 : audioEl.currentTime);
 });
 async function playVoice(from) {
-  audioEl.currentTime = from; await audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; syncVideo(true);
+  seekMarks(from > 0 ? from : -0.01); audioEl.currentTime = from; await audioEl.play().catch(() => {}); playText(true); syncVideo(true);
 }
 const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-function drawWave() {
-  const c = $('wave'), w = Math.round(c.clientWidth * devicePixelRatio), h = Math.round(56 * devicePixelRatio); if (!voice || !w) return;
+function drawWave() { if (!voice) return; for (const [c, l] of [['wave', 'v-time'], ['wave2', 'v-time2']]) if ($(c).clientWidth) paintWave($(c), $(l)); }
+function paintWave(c, label) {
+  const d = devicePixelRatio, w = Math.round(c.clientWidth * d), h = Math.round(56 * d);
   if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
-  const g = c.getContext('2d'), n = Math.floor(w / (3 * devicePixelRatio)), N = voice.wave.length, at = audioEl.currentTime / voice.duration;
+  const g = c.getContext('2d'), n = Math.floor(w / (3 * d)), N = voice.wave.length, at = audioEl.currentTime / voice.duration;
   g.clearRect(0, 0, w, h);
   for (let i = 0; i < n; i++) {
     let m = 0; for (let k = Math.floor(i / n * N); k < Math.max(Math.floor(i / n * N) + 1, (i + 1) / n * N); k++) m = Math.max(m, voice.wave[k] || 0);
-    const y = Math.max(2, m * h * 0.9); g.fillStyle = i / n < at ? '#2457f5' : '#b9c0cf'; g.fillRect(i / n * w, (h - y) / 2, w / n * 0.62, y);
+    const y = Math.max(2, m * h * 0.8); g.fillStyle = i / n < at ? '#2457f5' : '#b9c0cf'; g.fillRect(i / n * w, (h - y) / 2, w / n * 0.62, y);
   }
-  $('v-time').textContent = clock(audioEl.currentTime) + ' / ' + clock(voice.duration);
+  for (const m of marks) { const x = m.t / voice.duration * w; g.fillStyle = m.ex ? '#e08600' : '#e5284b'; g.fillRect(x - d, 0, 2 * d, h); g.beginPath(); g.arc(x, 5 * d, 4 * d, 0, 7); g.fill(); }
+  g.fillStyle = '#15171d'; g.fillRect(Math.min(w - 2 * d, at * w), 0, 1.5 * d, h);
+  label.textContent = clock(audioEl.currentTime) + ' / ' + clock(voice.duration);
 }
-$('wave').addEventListener('click', e => { const r = $('wave').getBoundingClientRect(); audioEl.currentTime = (e.clientX - r.left) / r.width * voice.duration; drawWave(); syncVideo(true); });
+for (const k of ['wave', 'wave2']) $(k).addEventListener('click', e => { const r = $(k).getBoundingClientRect(); audioEl.currentTime = (e.clientX - r.left) / r.width * voice.duration; seekMarks(audioEl.currentTime); drawWave(); syncVideo(true); });
+document.addEventListener('v:tab', drawWave);
+
+// ---------- effects, and the places in the voice where effects and expressions happen ----------
+const fx = new Effects(), FXN = Object.fromEntries(FX.map(([k, n]) => [k, n])), EXN = Object.fromEntries(EXS);
+let marks = [], baseExpr = 'normal', markAt = 0;             // mark: {t, fx, o} or {t, ex}
+$('fxs').innerHTML = FX.map(([k, n, key]) => `<button class="btn small" data-k="${k}">${n}<kbd>${key}</kbd></button>`).join('');
+$('fxs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) userFx(b.dataset.k); });
+$('r-dur').addEventListener('input', () => { $('v-dur').textContent = (+$('r-dur').value).toFixed(1) + '秒'; }); $('v-dur').textContent = '1.5秒';
+$('r-pow').addEventListener('input', () => { $('v-pow').textContent = $('r-pow').value + '%'; }); $('v-pow').textContent = '50%';
+$('c-hold').addEventListener('change', () => { $('dur-box').hidden = $('c-hold').checked; });
+const marking = () => voice && !exporting && S.mouth === 'audio' && $('c-mark').checked;
+const nowT = () => Math.floor(audioEl.currentTime * 100) / 100;
+function userFx(k) {
+  if (exporting) return;
+  const live = fx.has(k);
+  if (live && live.dur === Infinity) {                       // the second press ends it
+    fx.stop(k);
+    if (live.mark && marks.includes(live.mark)) { live.mark.o.dur = Math.max(0.3, Math.round((nowT() - live.mark.t) * 100) / 100); if (nowT() <= live.mark.t) live.mark.o.dur = Infinity; listMarks(); }
+    return;
+  }
+  const o = { dur: $('c-hold').checked ? Infinity : +$('r-dur').value, power: $('r-pow').value / 100, color: $('s-line').value, text: $('i-text').value.trim(), only: $('c-only').checked };
+  if (k === 'text' && !o.text) { status('「文字の内容」に出したい言葉を入れてください'); return; }
+  const e = fx.fire(k, o);
+  if (marking()) { const m = { t: nowT(), fx: k, o }; e.mark = m; addMark(m); }
+}
+function userExpr(k) {
+  if (exporting) return;
+  if (marking() && !audioEl.paused) { if (!marks.some(m => m.ex)) baseExpr = expr; addMark({ t: nowT(), ex: k }); }
+  setExpr(k);
+}
+function addMark(m) {
+  marks = marks.filter(x => !(Math.abs(x.t - m.t) < 0.05 && x.fx === m.fx && !!x.ex === !!m.ex)); marks.push(m);
+  listMarks(); status(`${clock(m.t)} に「${m.ex ? EXN[m.ex] : FXN[m.fx]}」を記録しました`);
+}
+function listMarks() {
+  marks.sort((a, b) => a.t - b.t);
+  const ul = $('marks'); ul.textContent = ''; $('b-unmark').hidden = !marks.length;
+  for (const m of marks) {
+    const li = document.createElement('li'), dot = document.createElement('i'), name = document.createElement('b'), del = document.createElement('button');
+    dot.style.background = m.ex ? '#e08600' : '#e5284b'; name.textContent = m.ex ? '表情:' + EXN[m.ex] : m.fx === 'text' ? m.o.text : FXN[m.fx];
+    const num = (label, v, set) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'number'; i.step = 0.1; i.min = 0; i.value = v; l.append(label, ' ', i); i.addEventListener('change', () => { if (i.value !== '' && +i.value >= 0) set(+i.value); listMarks(); }); return l; };
+    const at = num('開始', m.t.toFixed(1), v => { m.t = Math.min(v, voice.duration); });
+    const len = m.ex ? document.createElement('span') : num('秒', Number.isFinite(m.o.dur) ? m.o.dur.toFixed(1) : '', v => { m.o.dur = Math.max(0.2, v); });
+    if (!m.ex && !Number.isFinite(m.o.dur)) len.lastChild.placeholder = '最後';
+    del.textContent = '×'; del.setAttribute('aria-label', name.textContent + ' を消す'); del.addEventListener('click', () => { marks = marks.filter(x => x !== m); fx.on = fx.on.filter(e => e.mark !== m); listMarks(); });
+    li.append(dot, name, at, len, del); ul.appendChild(li);
+  }
+  drawWave();
+}
+$('b-unmark').addEventListener('click', () => { marks = []; fx.on = fx.on.filter(e => !e.mark); listMarks(); status('記録をぜんぶ消しました'); });
+// jump: the state that belongs to this place (expression, and effects that are still running)
+function seekMarks(t) {
+  fx.on = fx.on.filter(e => !e.mark); markAt = t;
+  if (marks.some(m => m.ex)) { const m = marks.filter(x => x.ex && x.t <= t).pop(); setExpr(m ? m.ex : baseExpr); }
+  for (const m of marks) if (m.fx && m.t < t && m.t + m.o.dur > t) { const e = fx.fire(m.fx, m.o); e.t0 -= t - m.t; e.mark = m; }
+}
+function runMarks(t) {
+  if (t < markAt - 0.05 || t > markAt + 1) seekMarks(t);
+  for (const m of marks) if (m.t > markAt && m.t <= t) { if (m.ex) setExpr(m.ex); else { const e = fx.fire(m.fx, m.o); e.t0 -= t - m.t; e.mark = m; } }
+  markAt = t;
+}
 
 // ---------- a video behind the model ----------
 let bgVid = null, bgFile = null, bgVidSrc = null, bgGain = null, delay = 0;
@@ -445,7 +511,7 @@ function breathing(t) {
 // for tests:       manual = true stops the clock; step(seconds, {final values}) draws one exact moment
 let drawn = null;
 const hook = window.__vugoke = {
-  P: {}, force: null, getModel: () => model, outputRect: () => drawn,
+  P: {}, force: null, fx, getModel: () => model, outputRect: () => drawn,
   manual: false, step: (dt, over) => tick(dt, over), setExpr,
 };
 
@@ -455,32 +521,48 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function tick(dt, over) {
+  if (exporting) runMarks(exporting.t);
+  else if (S.mouth === 'audio' && audioEl && !audioEl.paused) runMarks(audioEl.currentTime);
+  fx.step(dt);
+  for (const b of $('fxs').children) b.classList.toggle('on', !!fx.has(b.dataset.k));
   const F = hook.P = Object.assign(pose(dt), over);
   $('meter').style.width = (F.mouth * 100).toFixed(0) + '%';
 
   // background
   og.setTransform(1, 0, 0, 1, 0, 0);
   og.clearRect(0, 0, out.width, out.height);
+  const W = out.width, H = out.height, face = faceAt(), cm = document.body.dataset.mode === 'rig' ? { z: 1, x: 0, y: 0 } : fx.camera(W, H, face);
+  if (!cm.only) og.setTransform(cm.z, 0, 0, cm.z, cm.x, cm.y);
   const bgc = { green: '#00b140', blue: '#0047bb', magenta: '#ff00ff' }[S.bg];
   if (bgc) { og.fillStyle = bgc; og.fillRect(0, 0, out.width, out.height); }
   else if (S.bg === 'image' && bgImg) { const s = Math.max(out.width / bgImg.width, out.height / bgImg.height); og.drawImage(bgImg, (out.width - bgImg.width * s) / 2, (out.height - bgImg.height * s) / 2, bgImg.width * s, bgImg.height * s); }
 
   else if (S.bg === 'video' && bgVid && bgVid.readyState >= 2) { const a = bgVid.videoWidth, b = bgVid.videoHeight, s = Math.max(out.width / a, out.height / b); og.drawImage(bgVid, (out.width - a * s) / 2, (out.height - b * s) / 2, a * s, b * s); }
+  og.setTransform(1, 0, 0, 1, 0, 0);
 
   if (model) {
     // v: the part of the model's own coordinates that its canvas shows (it can be larger than the model)
     const pl = (hook.zoom && hook.zoom(out, model)) || place(), v = model.view || { x: 0, y: 0, w: model.width, h: model.height };
-    const fit = Math.min(out.height * 0.96 / model.height, out.width * 0.96 / model.width) * pl.s;
-    if (model.setScale) model.setScale(fit);
+    const fit0 = Math.min(H * 0.96 / model.height, W * 0.96 / model.width) * pl.s, fit = fit0 * cm.z;
+    // enlarged pictures are drawn larger, not stretched (in steps, so the canvas is not rebuilt on every frame)
+    if (model.setScale) model.setScale(cm.z === 1 ? fit : fit0 * Math.ceil(cm.z * 4) / 4);
     model.update(F, dt);
     model.render();
-    const c = model.canvas, x = (out.width - model.width * fit) / 2 + pl.x * out.width, y = out.height + pl.y * out.height;
+    const c = model.canvas, x = ((W - model.width * fit0) / 2 + pl.x * W) * cm.z + cm.x, y = (H + pl.y * H) * cm.z + cm.y;
     drawn = { x, y: y - model.height * fit, w: model.width * fit, h: model.height * fit, scale: fit };
     const same = Math.abs(c.height - v.h * fit) < 1;               // already the right size: copy pixel for pixel
     const w = same ? c.width : v.w * fit, h = same ? c.height : v.h * fit;
     og.imageSmoothingQuality = 'high';
     og.drawImage(c, Math.round(x + v.x * fit), Math.round(y - h), w, h);
   }
+  if (document.body.dataset.mode !== 'rig') fx.draw(og, W, H, { x: face.x * cm.z + cm.x, y: face.y * cm.z + cm.y, r: face.r * cm.z }, S.bg === 'alpha');
+}
+// where the face stands on the output canvas before any camera effect
+function faceAt() {
+  if (!model) return { x: out.width / 2, y: out.height * 0.4, r: out.height * 0.15 };
+  const pl = place(), fit = Math.min(out.height * 0.96 / model.height, out.width * 0.96 / model.width) * pl.s;
+  const b = model.bounds ? model.bounds().face : { x: model.width * 0.36, y: model.height * 0.12, w: model.width * 0.28, h: model.height * 0.2 };
+  return { x: (out.width - model.width * fit) / 2 + pl.x * out.width + (b.x + b.w / 2) * fit, y: out.height + pl.y * out.height + (b.y + b.h / 2 - model.height) * fit, r: Math.max(b.w, b.h) / 2 * fit };
 }
 
 // ---------- recording ----------
@@ -513,7 +595,8 @@ $('b-export-video').addEventListener('click', async () => {
   }
   const start = withVideo ? delay : 0, seconds = withVideo && $('s-len').value === 'video' ? bgVid.duration : start + voice.duration + 0.4;
   const job = exporting = { t: -1, stop: false }, btn = $('b-export-video'), t0 = performance.now(), old = S.mouth;
-  S.mouth = 'audio'; btn.textContent = 'やめる'; $('exp-bar').hidden = false; $('s-size').disabled = $('b-rec').disabled = true;
+  S.mouth = 'audio'; seekMarks(-0.01); fx.on.forEach(e => { e.t0 = fx.t - 1; });
+  btn.textContent = 'やめる'; $('exp-bar').hidden = false; $('s-size').disabled = $('b-rec').disabled = true;
   try {
     let sound = null;
     if (withVideo && S.bgvol > 0) { try { sound = await actx.decodeAudioData(await bgFile.arrayBuffer()); } catch (e) { sound = null; } }   // a video without sound
@@ -591,13 +674,14 @@ addEventListener('click', e => { const b = e.detail > 0 && e.target.closest('but
 const toggleClean = () => document.body.classList.toggle('clean');
 $('b-clean').addEventListener('click', toggleClean);
 addEventListener('keydown', e => {
-  if (e.repeat || e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.repeat || e.target.tagName === 'SELECT' || /^(text|number)$/.test(e.target.type) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (document.getElementById('dlg-psd').classList.contains('open') || document.body.dataset.mode === 'rig') return;
   if (e.code === 'Space' && e.target.matches('button:focus-visible,video')) return;
-  if (e.key >= '1' && e.key <= '8') setExpr(EXS[+e.key - 1][0]);
+  if (e.key >= '1' && e.key <= '8') userExpr(EXS[+e.key - 1][0]);
   else if (e.key === 'b' || e.key === 'B') $('c-blush').checked = !$('c-blush').checked;
   else if (e.key === 'r' || e.key === 'R') { tracker.calibrate(); status('今の顔の向きを「正面」にしました'); }
   else if (e.key === 'f' || e.key === 'F') toggleClean();
+  else if (FX.some(x => x[2] === e.key.toUpperCase())) userFx(FX.find(x => x[2] === e.key.toUpperCase())[0]);
   else if (e.key === 'Escape') document.body.classList.remove('clean');
   else if (e.code === 'Space') { e.preventDefault(); toggleRec(); }
 });

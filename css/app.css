@@ -64,7 +64,7 @@ body[data-mode=rig] #handles{display:block}
 body[data-mode=rig] .dock{display:none}
 
 /* side panel */
-.tabs{display:flex;gap:20px;padding:0 20px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:18px;padding:0 20px;border-bottom:1px solid var(--line)}
 .tabs button{border:0;background:none;padding:15px 0 13px;font-weight:600;font-size:14.5px;color:var(--mute);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
 .sec{padding:18px 0;border-bottom:1px solid var(--line)}
@@ -102,8 +102,24 @@ select{min-height:44px;width:100%;border-radius:11px;background:#fff;border:1px 
 .formats b{color:var(--ink);display:block;font-size:14px}
 kbd{background:var(--soft);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 6px;font:600 12px/1.6 ui-monospace,Menlo,monospace;color:var(--mute)}
 
-#wave{display:block;width:100%;height:56px;margin:12px 0 10px;background:var(--soft);border-radius:10px;cursor:pointer}
+.wave{display:block;width:100%;height:56px;margin:12px 0 10px;background:var(--soft);border-radius:10px;cursor:pointer}
 .time{align-self:center;text-align:right;color:var(--mute);font-size:13.5px;font-variant-numeric:tabular-nums;padding-right:4px}
+
+input[type=text]{width:100%;min-height:44px;border-radius:11px;border:1px solid var(--line);padding:4px 12px;font-size:16px;background:#fff}
+input[type=text]:focus-visible,input[type=number]:focus-visible{outline:3px solid #9db3ff;outline-offset:1px}
+.fxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fxs .btn{padding:6px 4px;font-size:14px;gap:6px}
+.fxs kbd{font-size:10.5px;padding:0 4px}
+.fxs .btn.on kbd{color:var(--accent);border-color:#b9c8ff;background:#fff}
+.marks{list-style:none;margin:8px 0 0;padding:0}
+.marks li{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto 40px;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0;font-size:14px}
+.marks i{width:10px;height:10px;border-radius:3px}
+.marks b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marks label{color:var(--mute);font-size:12.5px;white-space:nowrap}
+.marks input{width:54px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:2px 4px;text-align:right;font-size:14px;background:#fff}
+.marks button{border:0;background:none;width:40px;height:40px;border-radius:9px;color:var(--mute);font-size:18px;cursor:pointer}
+.marks button:hover{background:var(--soft);color:var(--ink)}
+#b-unmark{margin-top:8px}
 
 /* rig panel */
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13.5px}
@@ -171,6 +187,7 @@ body.clean .stage-wrap{border-radius:0}
   input[type=range]{height:34px}
   select{font-size:16px}
   .btn.small{min-height:44px}
+  .fxs{grid-template-columns:repeat(4,minmax(0,1fr))}.fxs kbd{display:none}.marks input{font-size:16px;width:58px}
   .chk{min-height:46px}
   .dlg{padding:0;align-items:flex-end}
   .dlg-body{border-radius:20px 20px 0 0;max-height:92dvh}

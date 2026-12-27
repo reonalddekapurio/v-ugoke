@@ -20,7 +20,7 @@
 </defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <span class="ver" id="ver" title="この版の更新時刻">12/27 17:10 版</span>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 17:26 版</span>
   <div class="mode" role="group" aria-label="画面の切り替え">
     <button id="m-studio" aria-pressed="true">撮影</button>
     <button id="m-rig" aria-pressed="false">モデル調整</button>
@@ -53,6 +53,7 @@
     <div class="tabs" role="tablist">
       <button role="tab" id="t-move" aria-selected="true" aria-controls="p-move">動き</button>
       <button role="tab" id="t-voice" aria-selected="false" aria-controls="p-voice">音声</button>
+      <button role="tab" id="t-fx" aria-selected="false" aria-controls="p-fx">演出</button>
       <button role="tab" id="t-rec" aria-selected="false" aria-controls="p-rec">録画</button>
       <button role="tab" id="t-model" aria-selected="false" aria-controls="p-model">モデル</button>
     </div>
@@ -97,7 +98,7 @@
       </div>
       <div class="sec">
         <h2>キー操作</h2>
-        <p class="note" style="margin:0"><kbd>1</kbd>〜<kbd>8</kbd> 表情 <kbd>B</kbd> 頬 <kbd>R</kbd> 正面 <kbd>Space</kbd> 録画 <kbd>F</kbd> 撮影画面だけ</p>
+        <p class="note" style="margin:0"><kbd>1</kbd>〜<kbd>8</kbd> 表情 <kbd>B</kbd> 頬 <kbd>R</kbd> 正面 <kbd>Space</kbd> 録画 <kbd>F</kbd> 撮影画面だけ<br>エフェクトのキーは「演出」タブのボタンに出ています</p>
       </div>
     </div>
 
@@ -106,7 +107,7 @@
         <h2>1. 音声を入れる</h2>
         <input type="file" id="f-audio" accept="audio/*,.wav,.mp3,.m4a" aria-label="音声ファイル">
         <div id="audio-ui" hidden>
-          <canvas id="wave" height="56" title="押した所から再生"></canvas>
+          <canvas id="wave" class="wave" height="56" title="押した所から再生"></canvas>
           <div class="row eq"><button class="btn small" id="b-play">▶ 再生</button><span class="time" id="v-time"></span></div>
         </div>
         <p class="note" id="voice-note">声に合わせて口が動きます。wav・mp3・m4a が使えます。</p>
@@ -132,6 +133,37 @@
         <button class="btn main wide" id="b-export-video" disabled>動画を書き出す</button>
         <div class="meter" id="exp-bar" hidden style="height:8px"><i id="exp-fill"></i></div>
         <p class="note" id="exp-note">声と映像を合わせた1本の動画ができます。大きさと背景は「録画」タブで変えられます。</p>
+      </div>
+    </div>
+
+    <div class="pane" id="p-fx" role="tabpanel" aria-labelledby="t-fx" hidden>
+      <div class="sec">
+        <h2>エフェクト</h2>
+        <div class="fxs" id="fxs" role="group" aria-label="エフェクト"></div>
+        <label class="l" for="i-text">文字の内容</label>
+        <input type="text" id="i-text" maxlength="24" value="えっ!?" autocomplete="off">
+      </div>
+      <div class="sec">
+        <h2>出し方</h2>
+        <label class="chk"><input type="checkbox" id="c-hold"> もう一度押すまで出しておく</label>
+        <div id="dur-box"><label class="l" for="r-dur">長さ <span id="v-dur"></span></label>
+        <input type="range" id="r-dur" min="0.3" max="6" step="0.1" value="1.5"></div>
+        <label class="l" for="r-pow">強さ <span id="v-pow"></span></label>
+        <input type="range" id="r-pow" min="0" max="100" value="50">
+        <label class="l" for="s-line">線の色</label>
+        <select id="s-line"><option value="#111318">黒</option><option value="#ffffff">白</option></select>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="c-only"> 拡大で背景は動かさない</label>
+      </div>
+      <div class="sec">
+        <h2>音声に合わせて置く</h2>
+        <p class="note" id="mark-note" style="margin-top:0">先に「音声」タブで音声を入れてください。再生しながらエフェクトや表情を押すと、その位置を覚えます。</p>
+        <div id="mark-ui" hidden>
+          <canvas id="wave2" class="wave" height="56" title="押した所へ移動"></canvas>
+          <div class="row eq"><button class="btn small" id="b-play2">▶ 再生</button><span class="time" id="v-time2"></span></div>
+          <label class="chk"><input type="checkbox" id="c-mark" checked> 押したものを記録する</label>
+          <ul class="marks" id="marks"></ul>
+          <button class="btn small wide" id="b-unmark" hidden>記録をぜんぶ消す</button>
+        </div>
       </div>
     </div>
 
