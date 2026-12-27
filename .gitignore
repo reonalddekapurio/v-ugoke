@@ -1,3 +1,5 @@
 .DS_Store
 # Live2D Cubism Core is Live2D Inc. software: do not commit it
 vendor/live2d/live2dcubismcore*.js
+# the characters are private: they are opened by the user, not shipped with the public app
+models/koyuki/

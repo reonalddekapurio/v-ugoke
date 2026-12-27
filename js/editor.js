@@ -21,7 +21,7 @@ const TESTS = [
 export function initEditor({ status, getKey, onExport, onReassign, canReassign }) {
   const $ = id => document.getElementById(id), svg = $('handles'), out = $('out'), stage = $('stage');
   const hook = () => window.__vugoke;
-  let blink = -1, both = true, eng = null, base = null, active = false, test = null, t0 = 0, part = null, undo = [], drag = null, saveT = 0;
+  let blink = -1, both = true, eng = null, any = false, base = null, active = false, test = null, t0 = 0, part = null, undo = [], drag = null, saveT = 0;
 
   // ---------- state of one model: tune + pivot + ball + part offsets ----------
   const get = path => path.split('.').reduce((o, k) => o && o[k], eng && eng.rig.parts);
@@ -50,7 +50,7 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
   const remember = () => { undo.push(snap()); if (undo.length > 60) undo.shift(); $('e-undo').disabled = false; };
 
   async function setModel(e) {
-    eng = e && e.kind === 'png' ? e : null; undo = []; part = null;
+    any = !!e; eng = e && e.kind === 'png' ? e : null; undo = []; part = null;
     if (eng) {
       Object.defineProperty(eng.rig, '_off', { value: {}, writable: true, configurable: true, enumerable: false });
       base = snap();
@@ -66,7 +66,7 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
   function draw() {
     const el = $('rig-pane');
     if (!eng) {
-      el.innerHTML = '<div class="sec"><h2>モデル調整</h2><p class="note" style="margin:0">Live2Dモデルは、作ったときの骨組みのまま動きます。この画面で調整できるのは、PSDとPNGパーツのモデルです。</p></div>';
+      el.innerHTML = any ? '<div class="sec"><h2>モデル調整</h2><p class="note" style="margin:0">Live2Dモデルは、作ったときの骨組みのまま動きます。この画面で調整できるのは、PSDとPNGパーツのモデルです。</p></div>' : '<div class="sec"><h2>モデル調整</h2><p class="note" style="margin:0">先にキャラのファイルを開いてください。</p></div>';
       return;
     }
     el.innerHTML = `

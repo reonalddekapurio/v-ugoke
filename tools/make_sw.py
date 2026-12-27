@@ -17,6 +17,7 @@ for d, dirs, fs in os.walk(ROOT):
     dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
     for f in sorted(fs):
         rel = os.path.relpath(os.path.join(d, f), ROOT).replace(os.sep, '/')
+        if rel.startswith('models/') and rel != 'models/index.json': continue     # characters are not part of the public app
         if f in SKIP_FILES or rel.startswith('vendor/live2d/live2dcubismcore') or f.endswith('.md'): continue
         big = rel.startswith(('vendor/kokoro/', 'vendor/ort/'))     # the voice (120 MB) is fetched on first use and kept by js/speech/worker.js
         if not big: files.append('./' + rel)

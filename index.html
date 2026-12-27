@@ -20,7 +20,7 @@
 </defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <span class="ver" id="ver" title="この版の更新時刻">12/27 19:27 版</span>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 22:05 版</span>
   <div class="mode" role="group" aria-label="画面の切り替え">
     <button id="m-studio" aria-pressed="true">撮影</button>
     <button id="m-rig" aria-pressed="false">モデル調整</button>
@@ -39,6 +39,12 @@
       <div class="badge" id="badge">録画中 <span id="rec-time">0:00</span></div>
       <div class="status" id="status" role="status">読み込み中…</div>
       <div class="hint" id="hint">ドラッグで移動・ホイールで拡大</div>
+      <div class="empty" id="empty" hidden>
+        <b>キャラがまだいません</b>
+        <p>キャラのファイルを開くと、ここに出てきます。次からは自動で出ます。</p>
+        <label class="btn main" for="f-model">キャラのファイルを開く</label>
+        <small>PSD / PNGパーツのzip / Live2Dのzip。ここに落としても開けます</small>
+      </div>
       <div class="drop">ここにモデルのファイルを落とす</div>
     </section>
     <div class="dock">
@@ -114,7 +120,7 @@
         <label class="l" for="r-say-speed">速さ <span id="v-say-speed"></span></label>
         <input type="range" id="r-say-speed" min="0.7" max="1.3" step="0.05">
         <p class="note" id="say-unsure" hidden></p>
-        <details id="say-dic"><summary>読み方の辞書</summary><ul class="say-words" id="say-words"></ul><button class="btn small wide" id="say-word">+ 単語を足す</button><p class="note">例: Koyuki → koyuki。日本の地名は、自動で日本語読みになります。</p></details>
+        <details id="say-dic"><summary>読み方の辞書</summary><ul class="say-words" id="say-words"></ul><button class="btn small wide" id="say-word">+ 単語を足す</button><p class="note">例: Yukimi → yukimi。日本の地名は、自動で日本語読みになります。</p></details>
         <button class="btn main wide" id="say-go" style="margin-top:12px">この声で口パクさせる</button>
         <div class="meter" id="say-bar" hidden style="height:8px"><i id="say-fill"></i></div>
         <p class="note" id="say-state" role="status">1行ずつ打って「▶」で聴けます。Enter で次の行。何行もまとめて貼り付けられます。</p>
@@ -232,7 +238,7 @@
         <div class="row eq">
           <label class="btn small" for="f-model">ファイル</label>
           <label class="btn small" for="f-folder">フォルダ</label>
-          <button class="btn small" id="b-default">コユキ</button>
+          <button class="btn small" id="b-default" hidden>最初のキャラ</button>
         </div>
         <input type="file" id="f-folder" webkitdirectory multiple hidden>
       </div>

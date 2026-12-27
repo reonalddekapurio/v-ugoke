@@ -95,7 +95,7 @@ $('b-calib').addEventListener('click', () => { tracker.calibrate(); status('今�
 
 // ---------- placing the model (drag / wheel) ----------
 const stage = $('stage');
-let model = null, modelKey = 'koyuki';
+let model = null, modelKey = 'none';
 const place = () => (S.place[modelKey] = S.place[modelKey] || { x: 0, y: 0, s: 1 });
 // one finger or the mouse moves the model, two fingers also change its size
 const touches = new Map(); let drag = null;
@@ -325,7 +325,7 @@ function audioLevel(dt) {
 const setModelName = n => { $('model-name').textContent = n; };
 async function useEngine(engine, key, kindLabel) {
   if (model) model.dispose();
-  model = engine; modelKey = key;
+  model = engine; modelKey = key; $('empty').hidden = true; $('hint').hidden = false; $('b-default').hidden = false; $('b-default').textContent = sample ? '最初のキャラ' : 'キャラを外す';
   setModelName(`${engine.name}(${kindLabel})`);
   const ex = engine.expressions ? engine.expressions() : [];
   $('model-ex-wrap').style.display = ex.length ? 'block' : 'none';
@@ -338,13 +338,25 @@ async function useEngine(engine, key, kindLabel) {
   await editor.setModel(engine);
 }
 
+// which model stands on the stage at the first visit: models/index.json {"default": folder or null}. ?model=folder overrides it
+let sample = null;
+async function findSample() {
+  const q = new URLSearchParams(location.search).get('model'); if (q && /^[\w-]+$/.test(q)) return q;
+  try { const j = await (await fetch(new URL('../models/index.json', import.meta.url))).json(); return /^[\w-]+$/.test(j.default || '') ? j.default : null; } catch (e) { return null; }
+}
+async function noModel() {
+  if (model) model.dispose(); model = null; modelKey = 'none'; lastFiles = lastRoles = null;
+  setModelName('キャラなし'); $('model-ex-wrap').style.display = 'none'; $('empty').hidden = false; $('b-default').hidden = true; $('hint').hidden = true;
+  await editor.setModel(null); status('最初に、キャラのファイルを開いてください');
+}
 async function loadDefault() {
-  status('コユキを読み込み中…');
-  const base = new URL('../models/koyuki/', import.meta.url);
+  if (!sample) { await noModel(); return; }
+  status('キャラを読み込み中…');
+  const base = new URL(`../models/${sample}/`, import.meta.url);
   const rig = await (await fetch(new URL('rig.json', base))).json();
   await resolveRig(rig, n => fetch(new URL(n, base)).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }));
   const e = new PngEngine(); e.load(rig);
-  await useEngine(e, 'koyuki', 'PNGパーツ');
+  await useEngine(e, sample, 'PNGパーツ');
   status('準備OK。「カメラで動かす」を押すと、顔の動きに合わせて動きます');
 }
 
@@ -704,6 +716,7 @@ addEventListener('keydown', e => {
 (async () => {
   applyTrackerOpts();
   requestAnimationFrame(frame);
+  sample = await findSample();
   const lastM = await idbGet('lastModel');
   if (lastM && lastM.files && lastM.files.length) {
     const files = lastM.files.map(o => { const f = new File([o.blob], o.name); Object.defineProperty(f, 'webkitRelativePath', { value: o.path }); return f; });

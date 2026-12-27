@@ -182,7 +182,25 @@ export class PngEngine {
     q[0] = (mx + X * c - Y * s) * (1 - K) + q[0] * K; q[1] = (my + X * s + Y * c) * (1 - K) + q[1] * K;
   }
 
-  // the neck joins the two: its lower end belongs to the body, its upper end to the head
+  // the neck is a straight column: it stands on the body, keeps its width, and leans a little towards the head.
+  // Its foot is hidden by the collar and its top by the jaw, so nothing in between ever has to bend
+  _column(x, y, q) {
+    const F = this.F, N = this.col;
+    if (y >= N.y0) { this._body(x, y, q); return; }
+    const d = N.y0 - y;
+    q[0] = N.x + (x - F.cx) + d * N.lean; q[1] = N.y - d + (x - F.cx) * N.tilt + d * N.rise;
+  }
+  _setColumn() {
+    const F = this.F, S = this.s, y0 = F.chin + F.h * 0.12, len = y0 - F.chin, py = F.chin - F.h * 0.1, a = [0, 0], b = [0, 0], h = [0, 0];
+    this._body(F.cx, y0, a); this._body(F.cx, y0 - len, b); const own = (b[0] - a[0]) / len;      // the slope the body already has
+    this._head(F.cx, py, 1, h); this._body(F.cx, py, b);
+    const lean = clamp(own + (h[0] - b[0]) * 0.235 / len + Math.sin(S.roll * 0.18 * RAD), -0.177, 0.177);
+    this._body(F.cx + 50, y0, b);
+    this.col = { y0, x: a[0], y: a[1], lean, tilt: (b[1] - a[1]) / 50 + lean * 0.35, rise: clamp(-(h[1] - this._bodyY(py)) * 0.35 / len, -0.25, 0.25) };
+  }
+  _bodyY(y) { const q = [0, 0]; this._body(this.F.cx, y, q); return q[1]; }
+
+  // models without a neck of their own (drawn on the body): the lower end belongs to the body, the upper end to the head
   _neck(x, y, q) {
     const F = this.F;
     this._body(x, y, q);
@@ -202,6 +220,7 @@ export class PngEngine {
     const [nx, ny] = this.rig.pivot.neck, y = Math.max(ny, this.F.chin);
     this._body(nx, y, q);
     this.s.neckX = q[0] - nx; this.s.neckY = q[1] - y;
+    this._setColumn();
   }
 
   _physics(t, first) {
@@ -413,10 +432,10 @@ export class PngEngine {
     const head = (d, o) => this._feature(d, o);
 
     if (P.backHair) this._hair('backHair', 1);
-    if (P.neck) this._part(P.neck, (x, y, q) => this._neck(x, y, q), { body: true, nx: 6, ny: 12 });
+    if (P.neck) this._part(P.neck, (x, y, q) => this._column(x, y, q), { body: true, nx: 6, ny: 16 });
     // the sleeves swing after the body has stopped
     const sl = this.rig.tune.hair, sx = clamp((this.sleeve.x.x - this.body.yaw.x) * 0.1 + (this.sleeve.r.x - this.body.roll.x) * 0.012, -0.06, 0.06) * F.w * sl, W0 = this.rig.pivot.waistY;
-    if (P.body) this._part(P.body, (x, y, q) => { this._neck(x, y, q); if (y < W0 + F.h) q[0] += sx * smooth(0.6, 1.25, Math.abs(x - F.cx) / F.w) * smooth(F.chin + F.h * 0.2, F.chin + F.h * 1.2, y); }, { body: true, nx: 18, ny: 24 });
+    if (P.body) this._part(P.body, (x, y, q) => { if (P.neck) this._body(x, y, q); else this._neck(x, y, q); if (y < W0 + F.h) q[0] += sx * smooth(0.6, 1.25, Math.abs(x - F.cx) / F.w) * smooth(F.chin + F.h * 0.2, F.chin + F.h * 1.2, y); }, { body: true, nx: 18, ny: 24 });
     // puffed cheeks push the outline of the face outwards
     const puff = w.puff * F.w * 0.092, skin = head(1);
     const face = (x, y, q) => { if (puff > 0.01) { const u = clamp((x - F.cx) / (F.w / 2), -1.1, 1.1), v = (y - F.y - F.h * 0.82) / (F.h * 0.15); x += puff * u * Math.abs(u) * Math.exp(-v * v); } skin(x, y, q); };

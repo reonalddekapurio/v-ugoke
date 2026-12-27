@@ -24,7 +24,8 @@ js/engines/eye.js     パーツ分けした目。まつげの線を曲げて閉�
 js/engines/extra.js   絵にない部品をその場で描く(涙・青ざめ・照れ線・ハート目・ぐるぐる・><・波線の口・電球・前髪の影)。表情の名前一覧 EXPR もここ
 js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → 足りない目・口を作る → リグ化
 js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
-models/koyuki/        同梱サンプル(rig.json + PNG)
+models/index.json     最初に出すキャラ {"default": フォルダ名 または null}。GitHub 版は null(キャラなしで始まる)
+models/koyuki/        ユーザーのキャラ。GitHub には上げない(.gitignore)。Claude のアーティファクトにだけ入れる
 vendor/               ライブラリ(npm から取得したもの。ライセンスは vendor/licenses/)
 tools/make_sw.py      sw.js(オフライン用キャッシュ一覧)を作り直す
 docs/RIG_FORMAT.md    PNGリグの形式
@@ -50,17 +51,20 @@ docs/RIG_FORMAT.md    PNGリグの形式
 - 外部サーバーへの通信をしない(カメラ映像もモデルも端末の外に出さない)。ライブラリは vendor に置く
 - Live2D Cubism Core を同梱・コミットしない(`vendor/live2d/live2dcubismcore*.js` は .gitignore 済み)
 - 声のデータ(vendor/kokoro 約120MB と vendor/ort)は sw.js の一覧に入れない。使うときだけ読み、worker.js が Cache に残す。中身の形を変えたら worker.js の STORE の番号を上げる
+- キャラの絵を GitHub に上げない。アーティファクトに反映するときは models/index.json を {"default":"koyuki"} にしたものを送る
+- 試験は `index.html?model=koyuki` で開く
 - ファイルを追加・変更したら `python3 tools/make_sw.py` を実行して sw.js を更新する
 - claude.ai のアーティファクトとしても動かす:`window.claude` があるときは保存に downloads 機能を使い、Service Worker は登録しない
 
 ## 合格判定(公開の前に必ず通す。1つでも外れたら公開しない)
 
-1. `python3 tools/check_turn.py` が「合格」になること(左右・上下・かしげで、目の幅、鼻〜あごの線、首のずれを数字で調べる)
+1. `python3 tools/check_turn.py` が「合格」になること(左右・上下・かしげで、目の幅、鼻〜あごの線、首のまっすぐさ・太さ・傾きを数字で調べる)
 2. 全表情を正面と左右±1で画像にして目で見る。見る所:左右の目の大きさ、あごの向き、首、涙や効果が髪や髪飾りに隠れないか、袖や髪の切れ端
 3. 急に振り向いた途中のコマも見る(髪・前髪・袖)
 4. 録画、書き出し、PSD、zip の保存と読み直し、スマホ表示
 
 - 目・眉・口は `_keep` で形を保って動かす。顔の丸み `_head` をそのまま掛けると、奥の目だけつぶれる
+- 首は `_column`:体の上に立つまっすぐな柱。頭と体の間で補間すると、ゴムのように曲がる
 - 髪や袖の揺れは、絵を切らずに1枚のまま場所ごとに曲げる(切ると継ぎ目が出る)
 
 ## 動作確認
