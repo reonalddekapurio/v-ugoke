@@ -54,14 +54,25 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* private window */ } };
   const made = new Map(), unsure = new Map(); let busy = false, node = null, stop = false;
   const box = $('say-lines');
-  $('say-voice').innerHTML = VOICES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
-  if (!VOICES.some(v => v[0] === D.v)) D.v = 'af_heart'; $('say-voice').value = D.v;
+  if (!VOICES.some(v => v[0] === D.v)) D.v = 'af_heart';
+  // every voice has a short recording of its own, so it can be heard before the big download
+  const list = $('say-voices'), tape = new Audio(); let heard = null;
+  list.innerHTML = VOICES.map(([k, n]) => `<li><button class="hear" data-k="${k}" aria-label="${n}の見本を聴く">▶</button><button class="pick" role="radio" data-k="${k}">${n}</button></li>`).join('');
+  const showVoice = () => { for (const b of list.querySelectorAll('.pick')) b.setAttribute('aria-checked', b.dataset.k === D.v); }; showVoice();
+  const quiet = () => { tape.pause(); heard = null; for (const b of list.querySelectorAll('.hear')) b.textContent = '▶'; };
+  tape.addEventListener('ended', quiet);
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k;
+    if (b.classList.contains('pick')) { if (D.v !== k) { D.v = k; showVoice(); keep(); stale(); } return; }
+    const same = heard === k; quiet(); if (same) return;
+    hush(); stopApp(); heard = k; b.textContent = '■'; tape.src = new URL(`../../samples/${k}.mp3`, import.meta.url).href;
+    tape.play().catch(err => { if (heard === k && err.name !== 'AbortError') { quiet(); $('say-state').textContent = '見本を再生できませんでした'; } });
+  });
   const words = () => D.words.filter(w => w[0] && w[1]).map(([a, b]) => [a.toLowerCase().trim(), b.trim()]);
   const keyOf = l => JSON.stringify([l.t.trim(), D.v, D.pitch, D.speed, words()]);
 
   const slide = (id, key, fmt) => { const el = $(id), v = $('v-' + id.slice(2)), show = () => { v.textContent = fmt(+el.value); }; el.value = D[key]; show(); el.addEventListener('input', () => { D[key] = +el.value; show(); keep(); stale(); }); };
   slide('r-say-pitch', 'pitch', v => (v > 0 ? '+' : '') + v); slide('r-say-speed', 'speed', v => v.toFixed(2) + '倍');
-  $('say-voice').addEventListener('change', () => { D.v = $('say-voice').value; keep(); stale(); });
 
   // ---------- lines ----------
   function draw(focus) {
@@ -120,7 +131,7 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
     const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed / 2 ** (D.pitch / 12), words: words() }, progress);
     const x = tidy(pitch(r.audio, D.pitch)); unsure.set(l.t.trim(), r.unsure); if (made.size > 200) made.delete(made.keys().next().value); made.set(k, x); return x;
   }
-  function hush() { if (node) { node.onended = null; try { node.stop(); } catch (e) { /* already over */ } node = null; } for (const b of box.querySelectorAll('.say-play')) b.textContent = '▶'; }
+  function hush() { if (heard) quiet(); if (node) { node.onended = null; try { node.stop(); } catch (e) { /* already over */ } node = null; } for (const b of box.querySelectorAll('.say-play')) b.textContent = '▶'; }
   async function preview(i) {
     const was = box.children[i] && box.children[i].querySelector('.say-play').textContent === '■'; hush(); if (was || busy) return;
     const l = D.lines[i]; if (!l.t.trim()) return; stopApp();

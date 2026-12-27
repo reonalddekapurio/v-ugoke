@@ -123,6 +123,17 @@ input[type=text]:focus-visible,input[type=number]:focus-visible{outline:3px soli
 .say-opt select{width:124px;min-height:34px;padding:2px 22px 2px 8px;font-size:13px}
 .say-opt input{width:50px;appearance:textfield;-moz-appearance:textfield;min-height:34px;border:1px solid var(--line);border-radius:8px;padding:2px 4px;text-align:right;font-size:13px;background:#fff}
 .say-words li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr) 32px;gap:6px;align-items:center;margin-top:8px}
+.voices{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.voices li{display:grid;grid-template-columns:44px minmax(0,1fr);border-top:1px solid var(--line)}
+.voices li:first-child{border-top:0}
+.voices button{border:0;background:none;min-height:44px;cursor:pointer;font:inherit;font-size:14px;color:var(--ink)}
+.voices .hear{font-size:13px;border-right:1px solid var(--line)}
+.voices .pick{text-align:left;padding:4px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.voices .pick small{color:var(--mute);font-size:12.5px}
+.voices button:hover{background:var(--soft)}
+.voices button:focus-visible{outline:3px solid #9db3ff;outline-offset:-3px}
+.voices .pick[aria-checked=true]{background:#e9eeff;color:var(--accent);font-weight:700}
+.voices .pick[aria-checked=true]::after{content:'✓'}
 #say-dic{margin-top:12px}#say-dic summary{cursor:pointer;font-size:14px;font-weight:600;padding:6px 0}
 #say-unsure .btn{margin:4px 4px 0 0}
 .fxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}

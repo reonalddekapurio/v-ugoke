@@ -26,6 +26,7 @@ js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を�
 js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
 models/index.json     最初に出すキャラ {"default": フォルダ名 または null}。GitHub 版は null(キャラなしで始まる)
 models/koyuki/        ユーザーのキャラ。GitHub には上げない(.gitignore)。Claude のアーティファクトにだけ入れる
+samples/              声の見本(1つ約5秒のmp3)。声を足したら、ここにも同じ名前で足す
 vendor/               ライブラリ(npm から取得したもの。ライセンスは vendor/licenses/)
 tools/make_sw.py      sw.js(オフライン用キャッシュ一覧)を作り直す
 docs/RIG_FORMAT.md    PNGリグの形式

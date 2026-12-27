@@ -20,7 +20,7 @@
 </defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <span class="ver" id="ver" title="この版の更新時刻">12/27 22:05 版</span>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 22:20 版</span>
   <div class="mode" role="group" aria-label="画面の切り替え">
     <button id="m-studio" aria-pressed="true">撮影</button>
     <button id="m-rig" aria-pressed="false">モデル調整</button>
@@ -113,8 +113,8 @@
         <h2>セリフから声を作る <small>英語・無料</small></h2>
         <ol class="say" id="say-lines"></ol>
         <button class="btn small wide" id="say-add">+ セリフを足す</button>
-        <label class="l" for="say-voice">声</label>
-        <select id="say-voice"></select>
+        <div class="l" id="l-voice">声 <span>▶ で見本</span></div>
+        <ul class="voices" id="say-voices" role="radiogroup" aria-labelledby="l-voice"></ul>
         <label class="l" for="r-say-pitch">高さ <span id="v-say-pitch"></span></label>
         <input type="range" id="r-say-pitch" min="-4" max="6" step="0.5">
         <label class="l" for="r-say-speed">速さ <span id="v-say-speed"></span></label>
