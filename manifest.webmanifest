@@ -1,7 +1,7 @@
 {
   "name": "Vうごけ — V撮影スタジオ",
   "short_name": "Vうごけ",
-  "description": "Live2D・VRM・PSD・PNGパーツのVを、カメラで動かして録画できるスタジオ",
+  "description": "Live2D・PSD・PNGパーツの2DのVを、カメラで動かして録画できるスタジオ",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

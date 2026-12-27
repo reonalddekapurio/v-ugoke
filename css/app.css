@@ -60,7 +60,7 @@ select{min-height:40px;width:100%;border-radius:8px;background:var(--panel2);bor
 #pv{width:100%;border-radius:10px;margin-top:10px;display:none;background:#000}
 .meter{height:6px;background:#0007;border-radius:4px;overflow:hidden;margin-top:6px}
 .meter i{display:block;height:100%;width:0;background:var(--ok)}
-.formats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;font-size:13px;color:var(--mute);margin-top:8px}
+.formats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:13px;color:var(--mute);margin-top:8px}
 .formats span{background:#0004;border-radius:8px;padding:6px 8px}
 .formats b{color:var(--ink);display:block;font-size:13px}
 kbd{background:#0006;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}

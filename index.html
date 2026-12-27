@@ -4,26 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vうごけ — V撮影スタジオ</title>
-<meta name="claude:search" content="A browser VTuber recording studio. Load any avatar (Live2D, VRM, a layered PSD or a PNG parts rig), the webcam reads your face so the avatar follows your head, eyes and mouth, and you record it with a green or transparent background. Narration audio can drive lip sync. Similar to VTube Studio, but runs in the browser.">
+<meta name="claude:search" content="A browser VTuber recording studio. Load any 2D avatar (Live2D, a layered PSD or a PNG parts rig), the webcam reads your face so the avatar follows your head, eyes and mouth, and you record it with a green or transparent background. Narration audio can drive lip sync. Similar to VTube Studio, but runs in the browser.">
 <link rel="stylesheet" href="css/app.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="theme-color" content="#0c1230">
-<script type="importmap">
-{"imports":{
-  "three":"./vendor/three/three.module.min.js",
-  "three/addons/":"./vendor/three/addons/",
-  "@pixiv/three-vrm":"./vendor/three-vrm.module.min.js"
-}}
-</script>
 </head>
 <body>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
   <div class="model-name" id="model-name">モデル: 読み込み中…</div>
-  <label class="btn small" for="f-model" title="VRM / PSD / zip / Live2Dのファイル">モデルを開く</label>
-  <input type="file" id="f-model" multiple hidden accept=".vrm,.psd,.zip,.json,.png,.moc3,.motion3.json,.exp3.json,.physics3.json">
+  <label class="btn small" for="f-model" title="PSD / zip / Live2Dのファイル">モデルを開く</label>
+  <input type="file" id="f-model" multiple hidden accept=".psd,.zip,.json,.png,.moc3,.motion3.json,.exp3.json,.physics3.json">
   <label class="btn small" for="f-folder" title="Live2Dのフォルダや、PNGパーツのフォルダ">フォルダを開く</label>
   <input type="file" id="f-folder" webkitdirectory multiple hidden>
   <button class="btn small" id="b-default">コユキに戻す</button>
@@ -121,7 +114,6 @@
       <h2>使えるモデル</h2>
       <div class="formats">
         <span><b>Live2D</b>.model3.json の入ったフォルダかzip</span>
-        <span><b>VRM</b>.vrm ファイル(3D)</span>
         <span><b>PSD</b>パーツ分けしたPSD(自動で割り当て)</span>
         <span><b>PNGパーツ</b>rig.json の入ったフォルダかzip</span>
       </div>

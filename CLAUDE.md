@@ -1,12 +1,12 @@
 # CLAUDE.md — Vうごけ 開発メモ
 
-ブラウザだけで動く VTuber 撮影スタジオ。ビルド不要(素の ES modules)。GitHub Pages / PWA で配信する。
+ブラウザだけで動く 2D VTuber 撮影スタジオ(3D/VRM は対象外)。ビルド不要(素の ES modules)。GitHub Pages / PWA で配信する。
 ユーザーへの説明・UIの文言は日本語。
 
 ## 構成
 
 ```
-index.html            画面(UIはすべてここ)。importmap で three / three-vrm を解決
+index.html            画面(UIはすべてここ)
 css/app.css           見た目
 js/app.js             本体:設定、モデル読み込み、毎フレームの合成、録画、音声、キー操作
 js/tracker.js         MediaPipe Face Mesh で顔を読む → 画面基準の値 (yaw, pitch, roll, eyeL/R, mouth…)
@@ -14,7 +14,6 @@ js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zi
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
 js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → リグ化
 js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
-js/engines/vrm.js     VRM(three.js + three-vrm)
 models/koyuki/        同梱サンプル(rig.json + PNG)
 vendor/               ライブラリ(npm から取得したもの。ライセンスは vendor/licenses/)
 tools/make_sw.py      sw.js(オフライン用キャッシュ一覧)を作り直す
@@ -31,7 +30,6 @@ docs/RIG_FORMAT.md    PNGリグの形式
 `mouth 0..1`、`shape 'o'|null`、`smile 0..1`、`expr`(normal/happy/smug/surprised/annoyed/sweat/sparkle/sleepy)、`blush 0..1`、`breath -1..1`。
 
 - Live2D の `ParamEyeLOpen` はモデルの左目 = 画面右 → `1 - p.eyeR`
-- VRM の `blinkLeft` も同じく画面右 → `p.eyeR`
 
 ## 守ること
 

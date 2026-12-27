@@ -3,7 +3,6 @@ import { Tracker } from './tracker.js';
 import { PngEngine, resolveRig, exportRigZip } from './engines/png.js';
 import { readPsd, autoAssign, askMapping, buildRig } from './engines/psd.js';
 import { Live2DEngine } from './engines/live2d.js';
-import { VrmEngine } from './engines/vrm.js';
 import { loadSettings, saveSettings, idbGet, idbSet, saveFile, stamp, withPaths, unzipToFiles } from './util.js';
 
 const $ = id => document.getElementById(id);
@@ -185,15 +184,10 @@ async function openFiles(list, { remember = true, roles = null } = {}) {
   try {
     const zip = files.find(f => /\.zip$/i.test(f.name));
     if (zip && files.length === 1) files = await unzipToFiles(zip);
-    const vrm = files.find(f => /\.vrm$/i.test(f.name));
     const psd = files.find(f => /\.psd$/i.test(f.name));
     const l2d = files.find(f => /\.model3\.json$/i.test(f.name));
     const rigf = files.find(f => /(^|\/)rig\.json$/i.test(f.webkitRelativePath || f.name));
-    if (vrm) {
-      status('VRMを読み込み中…');
-      const e = new VrmEngine(); await e.load(vrm);
-      await useEngine(e, 'vrm:' + vrm.name, 'VRM');
-    } else if (psd) {
+    if (psd) {
       status('PSDを読み込み中…(大きいファイルは少し時間がかかります)');
       const doc = autoAssign(await readPsd(psd));
       if (roles && roles.length === doc.layers.length) doc.layers.forEach((l, i) => { l.role = roles[i]; });
@@ -219,7 +213,7 @@ async function openFiles(list, { remember = true, roles = null } = {}) {
       const e = new PngEngine(); e.load(rig);
       await useEngine(e, 'rig:' + (rig.name || rigf.name), 'PNGパーツ');
     } else {
-      status('対応していないファイルです(.vrm / .psd / Live2Dのフォルダ / rig.json)');
+      status('対応していないファイルです(.psd / Live2Dのフォルダかzip / rig.json)');
       return;
     }
     status('読み込みました。ドラッグで位置、ホイールで大きさを変えられます');

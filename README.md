@@ -7,7 +7,7 @@
 
 ## できること
 
-- **4種類のモデルに対応**:Live2D(.model3.json)/ VRM(.vrm)/ パーツ分けしたPSD / PNGパーツ(rig.json)
+- **3種類の2Dモデルに対応**:Live2D(.model3.json)/ パーツ分けしたPSD / PNGパーツ(rig.json)
 - **カメラで動かす**:顔の向き・かたむき・まばたき・口の開きを読み取って、モデルが同じように動きます
 - **カメラなしでも動く**:自然な揺れと自動まばたき。マウスを動かした方向を見ます
 - **口パク**:カメラ / ナレーション音声ファイル / マイク の3通り。音声ファイルは録画にも入ります
@@ -52,7 +52,6 @@ GitHub Pages で公開したページを Chrome か Safari で開くだけです
 | 形式 | 入れるもの | 補足 |
 |---|---|---|
 | Live2D | `.model3.json` が入ったフォルダ、またはそのzip | 初回だけ Live2D 公式の **Cubism Core**(`live2dcubismcore.min.js`)が必要。下を参照 |
-| VRM | `.vrm` ファイル | VRM 0.x / 1.0 どちらも可 |
 | PSD | パーツ分けした `.psd` | 名前から自動で割り当て。目は「開き」と「閉じ」、口は形ごとのレイヤーがあると自然に動きます |
 | PNGパーツ | `rig.json` と画像の入ったフォルダかzip | 形式は [docs/RIG_FORMAT.md](docs/RIG_FORMAT.md)。PSDから作ったモデルも「zipで保存」でこの形式になります |
 
@@ -75,7 +74,6 @@ Live2D のモデルを動画に使うときは、Live2D の規約(年間売上1,
 |---|---|
 | Vうごけ本体 | MIT(`LICENSE`) |
 | MediaPipe Face Mesh(顔の読み取り) | Apache-2.0 |
-| three.js / @pixiv/three-vrm | MIT |
 | pixi.js / pixi-live2d-display | MIT |
 | ag-psd / JSZip | MIT |
 | Live2D Cubism Core | Live2D 社の規約(同梱していません) |
