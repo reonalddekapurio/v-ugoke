@@ -1,0 +1,48 @@
+# CLAUDE.md — Vうごけ 開発メモ
+
+ブラウザだけで動く VTuber 撮影スタジオ。ビルド不要(素の ES modules)。GitHub Pages / PWA で配信する。
+ユーザーへの説明・UIの文言は日本語。
+
+## 構成
+
+```
+index.html            画面(UIはすべてここ)。importmap で three / three-vrm を解決
+css/app.css           見た目
+js/app.js             本体:設定、モデル読み込み、毎フレームの合成、録画、音声、キー操作
+js/tracker.js         MediaPipe Face Mesh で顔を読む → 画面基準の値 (yaw, pitch, roll, eyeL/R, mouth…)
+js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
+js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
+js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → リグ化
+js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
+js/engines/vrm.js     VRM(three.js + three-vrm)
+models/koyuki/        同梱サンプル(rig.json + PNG)
+vendor/               ライブラリ(npm から取得したもの。ライセンスは vendor/licenses/)
+tools/make_sw.py      sw.js(オフライン用キャッシュ一覧)を作り直す
+docs/RIG_FORMAT.md    PNGリグの形式
+```
+
+## エンジンの約束
+
+各エンジンは同じ形:`canvas`, `width`, `height`, `name`, `kind`, `update(p, dt)`, `render()`, `expressions()`, `setModelExpression(name)`, `dispose()`。
+`app.js` が毎フレーム `update → render` を呼び、`engine.canvas` を出力キャンバスに背景つきで描く(録画はこの出力キャンバス)。
+
+`p` の中身(すべて画面基準。L = 画面の左側):
+`yaw -1..1`(+で画面右を向く)、`pitch -1..1`(+で下)、`roll` 度(+で時計回り)、`eyeL/eyeR 0..1`(1で閉じ)、
+`mouth 0..1`、`shape 'o'|null`、`smile 0..1`、`expr`(normal/happy/smug/surprised/annoyed/sweat/sparkle/sleepy)、`blush 0..1`、`breath -1..1`。
+
+- Live2D の `ParamEyeLOpen` はモデルの左目 = 画面右 → `1 - p.eyeR`
+- VRM の `blinkLeft` も同じく画面右 → `p.eyeR`
+
+## 守ること
+
+- 外部サーバーへの通信をしない(カメラ映像もモデルも端末の外に出さない)。ライブラリは vendor に置く
+- Live2D Cubism Core を同梱・コミットしない(`vendor/live2d/live2dcubismcore*.js` は .gitignore 済み)
+- ファイルを追加・変更したら `python3 tools/make_sw.py` を実行して sw.js を更新する
+- claude.ai のアーティファクトとしても動かす:`window.claude` があるときは保存に downloads 機能を使い、Service Worker は登録しない
+
+## 動作確認
+
+```
+python3 -m http.server 8787   # http://localhost:8787
+```
+Chrome のフェイクカメラで自動テストする場合:`--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`

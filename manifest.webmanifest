@@ -1,0 +1,15 @@
+{
+  "name": "Vうごけ — V撮影スタジオ",
+  "short_name": "Vうごけ",
+  "description": "Live2D・VRM・PSD・PNGパーツのVを、カメラで動かして録画できるスタジオ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1230",
+  "theme_color": "#0c1230",
+  "lang": "ja",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
