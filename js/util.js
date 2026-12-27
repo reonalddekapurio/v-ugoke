@@ -51,6 +51,14 @@ export async function saveFile(name, blob) {
     catch (e) { dlCap = null; }
   }
   if (dlCap) { await dlCap.save({ filename: name, data: blob }); return; }
+  // phones: the share sheet can put the video straight into Photos
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare) {
+    const f = new File([blob], name, { type: blob.type.split(';')[0] });
+    if (navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); return; }
+      catch (e) { if (e.name === 'AbortError') throw Object.assign(new Error('declined'), { code: 'declined' }); }
+    }
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();

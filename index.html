@@ -2,13 +2,15 @@
 <html lang="ja" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vうごけ — V撮影スタジオ</title>
 <meta name="claude:search" content="A browser VTuber recording studio. Load any 2D avatar (Live2D, a layered PSD or a PNG parts rig), the webcam reads your face so the avatar follows your head, eyes and mouth, and you record it with a green or transparent background. Narration audio can drive lip sync. Similar to VTube Studio, but runs in the browser.">
 <link rel="stylesheet" href="css/app.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
 </head>
 <body data-mode="studio">
@@ -18,13 +20,13 @@
 </defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <span class="ver" id="ver" title="この版の更新時刻">12/27 15:11 版</span>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 15:24 版</span>
   <div class="mode" role="group" aria-label="画面の切り替え">
     <button id="m-studio" aria-pressed="true">撮影</button>
     <button id="m-rig" aria-pressed="false">モデル調整</button>
   </div>
   <div class="model-name" id="model-name">読み込み中…</div>
-  <label class="btn small" for="f-model" title="PSD / zip / Live2Dのファイル"><svg class="i"><use href="#i-open"/></svg>モデルを開く</label>
+  <label class="btn small" for="f-model" title="モデルを開く(PSD / zip / Live2D)"><svg class="i"><use href="#i-open"/></svg>モデルを開く</label>
   <input type="file" id="f-model" multiple hidden accept=".psd,.zip,.json,.png,.moc3">
 </header>
 
@@ -43,6 +45,7 @@
       <button class="btn main" id="b-cam">カメラで動かす</button>
       <div class="ex" id="ex" role="group" aria-label="表情"></div>
       <button class="btn rec" id="b-rec">録画開始</button>
+      <button class="btn phone" id="b-sheet" aria-expanded="false">設定</button>
     </div>
   </div>
 

@@ -4,18 +4,19 @@ import { PngEngine, resolveRig, exportRigZip } from './engines/png.js';
 import { readPsd, autoAssign, askMapping, buildRig } from './engines/psd.js';
 import { Live2DEngine } from './engines/live2d.js';
 import { OneEuro, Follow, Blinker, Idle } from './motion.js';
-import { initUI, showTab } from './ui.js';
+import { initUI } from './ui.js';
 import { initEditor } from './editor.js';
 import { loadSettings, saveSettings, idbGet, idbSet, saveFile, stamp, withPaths, unzipToFiles } from './util.js';
 
 const $ = id => document.getElementById(id);
 const out = $('out'), og = out.getContext('2d');
-const status = t => { $('status').textContent = t; };
+let stT = 0;
+const status = t => { const e = $('status'); e.textContent = t; e.classList.remove('old'); clearTimeout(stT); stT = setTimeout(() => e.classList.add('old'), 6000); };
 
 // ---------- settings ----------
 const S = Object.assign({
   gain: 100, smooth: 5, eye: 5, mouthSens: 5, mirror: true, roll: false, autoblink: false, breath: true, camview: false,
-  size: '1920x1080', bg: 'green', mouth: 'cam', place: {},
+  size: matchMedia('(max-width:900px) and (orientation:portrait)').matches ? '1080x1920' : '1920x1080', bg: 'green', mouth: 'cam', place: {},
 }, loadSettings());
 const persist = () => saveSettings(S);
 
@@ -91,17 +92,22 @@ $('b-calib').addEventListener('click', () => { tracker.calibrate(); status('今�
 const stage = $('stage');
 let model = null, modelKey = 'koyuki';
 const place = () => (S.place[modelKey] = S.place[modelKey] || { x: 0, y: 0, s: 1 });
-let drag = null;
-out.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, p: { ...place() } }; out.setPointerCapture(e.pointerId); });
+// one finger or the mouse moves the model, two fingers also change its size
+const touches = new Map(); let drag = null;
+const mid = () => { const v = [...touches.values()], n = v.length; return { x: v.reduce((a, q) => a + q.x, 0) / n, y: v.reduce((a, q) => a + q.y, 0) / n, d: n > 1 ? Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) : 0 }; };
+const grab = () => { drag = touches.size ? { ...mid(), p: { ...place() } } : null; };
+out.addEventListener('pointerdown', e => { touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); out.setPointerCapture(e.pointerId); grab(); });
 out.addEventListener('pointermove', e => {
   const r = out.getBoundingClientRect();
-  pointer = { x: (e.clientX - r.left) / r.width - 0.5, y: (e.clientY - r.top) / r.height - 0.4 };
-  if (!drag) return;
-  const k = out.width / r.width, pl = place();
-  pl.x = drag.p.x + (e.clientX - drag.x) * k / out.width;
-  pl.y = drag.p.y + (e.clientY - drag.y) * k / out.height;
+  if (e.pointerType === 'mouse') pointer = { x: (e.clientX - r.left) / r.width - 0.5, y: (e.clientY - r.top) / r.height - 0.4 };
+  if (!drag || !touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const m = mid(), pl = place();
+  pl.x = drag.p.x + (m.x - drag.x) / r.width;
+  pl.y = drag.p.y + (m.y - drag.y) / r.height;
+  if (drag.d && m.d) pl.s = Math.max(0.2, Math.min(5, drag.p.s * m.d / drag.d));
 });
-for (const ev of ['pointerup', 'pointercancel']) out.addEventListener(ev, () => { if (drag) { drag = null; persist(); } });
+for (const ev of ['pointerup', 'pointercancel']) out.addEventListener(ev, e => { if (touches.delete(e.pointerId)) { grab(); persist(); } });
 out.addEventListener('pointerleave', () => { pointer = null; });
 out.addEventListener('wheel', e => { e.preventDefault(); const pl = place(); pl.s = Math.max(0.2, Math.min(5, pl.s * Math.exp(-e.deltaY * 0.0015))); persist(); }, { passive: false });
 $('b-pos').addEventListener('click', () => { S.place[modelKey] = { x: 0, y: 0, s: 1 }; persist(); });
@@ -444,17 +450,20 @@ async function beginRec() {
     if (!parts.length) { status('録画できませんでした。もう一度お試しください'); return; }
     if ($('pv').src) URL.revokeObjectURL($('pv').src);
     recBlob = new Blob(parts, { type: type || 'video/webm' });
-    $('pv').src = URL.createObjectURL(recBlob); $('pv').style.display = 'block'; $('b-save').style.display = 'flex'; $('rec-result').hidden = false; showTab('rec');
+    $('pv').src = URL.createObjectURL(recBlob); $('pv').style.display = 'block'; $('b-save').style.display = 'flex'; $('rec-result').hidden = false; document.dispatchEvent(new Event('v:recorded'));
     status(`録画できました(${(recBlob.size / 1048576).toFixed(1)}MB・${recExt.toUpperCase()})。「動画を保存」で保存できます`);
   };
   rec.start(500); recStart = performance.now();
   if (withAudio && $('c-sync').checked) { audioEl.currentTime = 0; audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; }
   $('s-size').disabled = true;
-  $('b-rec').textContent = '録画を止める'; $('badge').style.display = 'block';
+  $('b-rec').textContent = '録画を止める'; $('b-rec').classList.add('recording');
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }   // keep the phone awake $('badge').style.display = 'block';
   clearInterval(timer); $('rec-time').textContent = '0:00';
   timer = setInterval(() => { const s = Math.floor((performance.now() - recStart) / 1000); $('rec-time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 250);
 }
+let wake = null;
 function recEnded() {
+  $('b-rec').classList.remove('recording'); if (wake) { wake.release().catch(() => {}); wake = null; }
   clearInterval(timer); $('b-rec').textContent = '録画開始'; $('badge').style.display = 'none'; $('s-size').disabled = false;
 }
 function stopRec() {

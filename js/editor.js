@@ -123,8 +123,9 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
     Object.assign(svg.style, { left: c.left - s.left + 'px', top: c.top - s.top + 'px', width: c.width + 'px', height: c.height + 'px' });
     const k = c.width / out.width, X = x => (r.x + x * r.scale) * k, Y = y => (r.y + y * r.scale) * k;
     const B = eng.rig.ball, P = eng.rig.pivot, W = eng.width, L = X(W * 0.12), R = X(W * 0.88);
-    const dot = (id, x, y, col, cur = 'grab') => `<circle data-h="${id}" cx="${x}" cy="${y}" r="9" fill="${col}" stroke="#fff" stroke-width="3" style="pointer-events:all;cursor:${cur};filter:drop-shadow(0 1px 3px #0006)"/>`;
-    const sq = (id, x, y, cur) => `<rect data-h="${id}" x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3" fill="#fff" stroke="${C.face}" stroke-width="3" style="pointer-events:all;cursor:${cur}"/>`;
+    const fat = matchMedia('(pointer:coarse)').matches ? 1.45 : 1;
+    const dot = (id, x, y, col, cur = 'grab') => `<circle data-h="${id}" cx="${x}" cy="${y}" r="${9 * fat}" fill="${col}" stroke="#fff" stroke-width="3" style="pointer-events:all;cursor:${cur};filter:drop-shadow(0 1px 3px #0006)"/>`;
+    const sq = (id, x, y, cur) => `<rect data-h="${id}" x="${x - 7 * fat}" y="${y - 7 * fat}" width="${14 * fat}" height="${14 * fat}" rx="3" fill="#fff" stroke="${C.face}" stroke-width="3" style="pointer-events:all;cursor:${cur}"/>`;
     const line = (y, col) => `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#fff" stroke-width="4" opacity=".7"/><line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2" stroke-dasharray="7 6"/>`;
     const bx = X(B.cx), by = Y(B.cy), rx = B.rx * r.scale * k, ry = B.ry * r.scale * k, hy = Y(P.sideHairY), wy = Y(P.waistY);
     const html = `<ellipse cx="${bx}" cy="${by}" rx="${rx}" ry="${ry}" fill="none" stroke="#fff" stroke-width="4" opacity=".7"/><ellipse cx="${bx}" cy="${by}" rx="${rx}" ry="${ry}" fill="none" stroke="${C.face}" stroke-width="2"/>

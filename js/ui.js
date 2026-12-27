@@ -23,6 +23,10 @@ export function initUI({ onMode }) {
     $('hint').textContent = m === 'rig' ? '色の点をドラッグして骨組みを合わせる' : 'ドラッグで移動・ホイールで拡大';
     onMode(m);
   };
+  // phone: the settings panel slides in under the picture
+  const sheet = on => { document.body.classList.toggle('sheet', on); $('b-sheet').setAttribute('aria-expanded', on); $('b-sheet').textContent = on ? '閉じる' : '設定'; };
+  $('b-sheet').addEventListener('click', () => sheet(!document.body.classList.contains('sheet')));
+  document.addEventListener('v:recorded', () => { showTab('rec'); sheet(true); $('p-rec').scrollTop = 0; });
   $('m-studio').addEventListener('click', () => mode('studio'));
   $('m-rig').addEventListener('click', () => mode('rig'));
 }
