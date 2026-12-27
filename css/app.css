@@ -22,6 +22,7 @@ button,select,input{font:inherit;color:inherit}
 body.clean .top,body.clean aside{display:none}
 body.clean .app{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
 body.clean .stage-wrap{border-radius:0;height:100vh}
+body.clean .hint,body.clean .status{display:none}
 
 /* stage */
 .stage-wrap{position:relative;border-radius:14px;overflow:hidden;background:repeating-conic-gradient(#232b57 0 25%,#1c2350 0 50%) 0 0/24px 24px;display:flex;align-items:center;justify-content:center;min-height:440px;height:calc(100vh - 110px);touch-action:none}
