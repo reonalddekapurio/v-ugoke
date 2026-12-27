@@ -4,7 +4,9 @@ import { PngEngine, resolveRig, exportRigZip } from './engines/png.js';
 import { readPsd, autoAssign, askMapping, buildRig } from './engines/psd.js';
 import { Live2DEngine } from './engines/live2d.js';
 import { OneEuro, Follow, Blinker, Idle } from './motion.js';
-import { initUI } from './ui.js';
+import { analyse } from './lipsync.js';
+import { canExport, mixdown, renderVideo, seek } from './export.js';
+import { initUI, showTab } from './ui.js';
 import { initEditor } from './editor.js';
 import { loadSettings, saveSettings, idbGet, idbSet, saveFile, stamp, withPaths, unzipToFiles } from './util.js';
 
@@ -16,7 +18,7 @@ const status = t => { const e = $('status'); e.textContent = t; e.classList.remo
 // ---------- settings ----------
 const S = Object.assign({
   gain: 100, smooth: 5, eye: 5, mouthSens: 5, mirror: true, roll: false, autoblink: false, breath: true, camview: false,
-  size: matchMedia('(max-width:900px) and (orientation:portrait)').matches ? '1080x1920' : '1920x1080', bg: 'green', mouth: 'cam', place: {},
+  size: matchMedia('(max-width:900px) and (orientation:portrait)').matches ? '1080x1920' : '1920x1080', bg: 'green', mouth: 'cam', place: {}, vol: 100, bgvol: 30,
 }, loadSettings());
 const persist = () => saveSettings(S);
 
@@ -55,9 +57,9 @@ $('s-size').addEventListener('change', e => { S.size = e.target.value; persist()
 applySize();
 
 let bgImg = null;
-$('s-bg').value = S.bg === 'image' ? 'green' : S.bg;
+$('s-bg').value = S.bg === 'image' || S.bg === 'video' ? 'green' : S.bg;
 S.bg = $('s-bg').value;
-$('s-bg').addEventListener('change', e => { S.bg = e.target.value; $('f-bg').style.display = S.bg === 'image' ? 'block' : 'none'; if (S.bg !== 'image') persist(); });
+$('s-bg').addEventListener('change', e => { S.bg = e.target.value; $('f-bg').style.display = S.bg === 'image' ? 'block' : 'none'; if (S.bg !== 'image' && S.bg !== 'video') persist(); if (S.bg === 'video' && !bgVid) $('f-video').click(); syncVideo(); });
 $('f-bg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { bgImg = im; }; im.src = URL.createObjectURL(f); });
 
 // ---------- camera ----------
@@ -125,13 +127,13 @@ function stopMic() {
   if (micSrc) { micSrc.disconnect(); micSrc = null; }
   if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
 }
-function pauseAudio() { if (audioEl && !audioEl.paused) audioEl.pause(); $('b-play').textContent = '▶ 再生'; }
+function pauseAudio() { if (audioEl && !audioEl.paused) audioEl.pause(); $('b-play').textContent = '▶ 再生'; syncVideo(); }
 // a file and the microphone need a new choice after every reload
 if (S.mouth !== 'cam') S.mouth = 'cam';
 $('s-mouth').value = S.mouth;
 $('s-mouth').addEventListener('change', async e => {
   S.mouth = e.target.value; persist();
-  $('audio-ui').style.display = S.mouth === 'audio' ? 'block' : 'none';
+  if (S.mouth === 'audio' && !audioEl) { showTab('voice'); status('「音声」タブで音声ファイルを選んでください'); }
   stopMic();
   if (S.mouth !== 'audio') pauseAudio();
   aPeak = 0.04;
@@ -149,27 +151,89 @@ $('s-mouth').addEventListener('change', async e => {
     }
   }
 });
-$('f-audio').addEventListener('change', e => {
+let voice = null, voiceBuf = null, voiceGain = null;           // voice: mouth opening for every moment of the file
+$('f-audio').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  ensureAudio();
+  ensureAudio(); status('音声を読み取り中…');
+  let buf;
+  try { buf = await actx.decodeAudioData(await f.arrayBuffer()); }
+  catch (err) { status('この音声は読めませんでした。wav か mp3 で試してください'); return; }
   if (audioEl) { pauseAudio(); audioSrc.disconnect(); URL.revokeObjectURL(audioEl.src); }
+  voiceBuf = buf; voice = analyse(buf);
   const el = audioEl = new Audio(URL.createObjectURL(f));
-  audioSrc = actx.createMediaElementSource(el);
-  audioSrc.connect(analyser); audioSrc.connect(actx.destination); audioSrc.connect(recDest);
-  aPeak = 0.04;
-  el.addEventListener('ended', () => { if (el === audioEl) $('b-play').textContent = '▶ 再生'; });
-  $('b-play').disabled = false;
-  status('音声を読み込みました: ' + f.name.slice(0, 50));
+  if (!voiceGain) { voiceGain = actx.createGain(); voiceGain.connect(actx.destination); voiceGain.connect(recDest); }
+  voiceGain.gain.value = S.vol / 100;
+  audioSrc = actx.createMediaElementSource(el); audioSrc.connect(voiceGain);
+  el.addEventListener('ended', () => {
+    if (el !== audioEl) return;
+    $('b-play').textContent = '▶ 再生'; syncVideo();
+    if (rec && rec.state === 'recording' && $('c-sync').checked) setTimeout(() => { if (rec && rec.state === 'recording') stopRec(); }, 500);
+  });
+  stopMic(); S.mouth = 'audio'; $('s-mouth').value = 'audio';
+  $('audio-ui').hidden = false; $('b-export-video').disabled = false; $('voice-note').textContent = '波形を押すと、そこから再生できます。';
+  drawWave(); status('音声を読み込みました。「再生」で口の動きを確かめられます');
 });
 $('b-play').addEventListener('click', async () => {
   if (!audioEl) return; await actx.resume();
-  if (audioEl.paused) { if (audioEl.ended) audioEl.currentTime = 0; await audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; }
-  else { audioEl.pause(); $('b-play').textContent = '▶ 再生'; }
+  if (!audioEl.paused) { pauseAudio(); return; }
+  if (S.mouth !== 'audio') { stopMic(); S.mouth = 'audio'; $('s-mouth').value = 'audio'; }
+  await playVoice(audioEl.ended ? 0 : audioEl.currentTime);
 });
+async function playVoice(from) {
+  audioEl.currentTime = from; await audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; syncVideo(true);
+}
+const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+function drawWave() {
+  const c = $('wave'), w = Math.round(c.clientWidth * devicePixelRatio), h = Math.round(56 * devicePixelRatio); if (!voice || !w) return;
+  if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+  const g = c.getContext('2d'), n = Math.floor(w / (3 * devicePixelRatio)), N = voice.wave.length, at = audioEl.currentTime / voice.duration;
+  g.clearRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    let m = 0; for (let k = Math.floor(i / n * N); k < Math.max(Math.floor(i / n * N) + 1, (i + 1) / n * N); k++) m = Math.max(m, voice.wave[k] || 0);
+    const y = Math.max(2, m * h * 0.9); g.fillStyle = i / n < at ? '#2457f5' : '#b9c0cf'; g.fillRect(i / n * w, (h - y) / 2, w / n * 0.62, y);
+  }
+  $('v-time').textContent = clock(audioEl.currentTime) + ' / ' + clock(voice.duration);
+}
+$('wave').addEventListener('click', e => { const r = $('wave').getBoundingClientRect(); audioEl.currentTime = (e.clientX - r.left) / r.width * voice.duration; drawWave(); syncVideo(true); });
+
+// ---------- a video behind the model ----------
+let bgVid = null, bgFile = null, bgVidSrc = null, bgGain = null, delay = 0;
+$('f-video').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const v = document.createElement('video'); v.playsInline = true; v.loop = true; v.preload = 'auto'; v.muted = true; v.src = URL.createObjectURL(f);
+  v.addEventListener('error', () => status('この動画は読めませんでした。MP4(H.264)で試してください'));
+  v.addEventListener('loadeddata', () => {
+    if (bgVid) { bgVid.pause(); if (bgVidSrc) bgVidSrc.disconnect(); URL.revokeObjectURL(bgVid.src); }
+    bgVid = v; bgFile = f; bgVidSrc = null;
+    S.bg = $('s-bg').value = 'video'; $('s-bg').dispatchEvent(new Event('change'));
+    $('video-ui').hidden = false;
+    status('動画を読み込みました。モデルはドラッグで動かせます');
+  }, { once: true });
+});
+// the picture runs while the voice plays, and stands still otherwise
+function syncVideo(jump) {
+  if (!bgVid || exporting) return;
+  if (S.bg !== 'video' || !audioEl || audioEl.paused) { bgVid.pause(); return; }
+  if (actx && !bgVidSrc) {
+    bgVid.muted = false; bgVidSrc = actx.createMediaElementSource(bgVid);
+    if (!bgGain) { bgGain = actx.createGain(); bgGain.connect(actx.destination); bgGain.connect(recDest); }
+    bgGain.gain.value = S.bgvol / 100; bgVidSrc.connect(bgGain);
+  }
+  if (jump) bgVid.currentTime = (audioEl.currentTime + delay) % (bgVid.duration || 1e9);
+  bgVid.play().catch(() => {});
+}
+const SPOT = { left: [-0.31, 0.62], mid: [0, 1], right: [0.31, 0.62] };
+$('spots').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const [x, s] = SPOT[b.dataset.s], tall = out.height > out.width; S.place[modelKey] = { x: tall ? x * 0.7 : x, y: 0, s: tall ? Math.min(1, s * 1.1) : s }; persist(); });
+const vol = (id, key, lab, g) => { const el = $(id); el.value = S[key]; const u = () => { S[key] = +el.value; $(lab).textContent = el.value + '%'; if (g()) g().gain.value = S[key] / 100; persist(); }; el.addEventListener('input', u); u(); };
+vol('r-vol', 'vol', 'v-vol', () => voiceGain); vol('r-bgvol', 'bgvol', 'v-bgvol', () => bgGain);
+$('r-delay').addEventListener('input', e => { delay = +e.target.value; $('v-delay').textContent = delay + '秒'; }); $('v-delay').textContent = '0秒';
+
 function audioLevel(dt) {
+  const k = 0.7 + S.mouthSens * 0.06;
+  if (exporting) return Math.min(1, voice.at(exporting.t) * k);
+  if (S.mouth === 'audio') return voice && audioEl && !audioEl.paused ? Math.min(1, voice.at(audioEl.currentTime - (actx.outputLatency || 0)) * k) : 0;
   if (!analyser) return 0;
-  const live = (S.mouth === 'audio' && audioEl && !audioEl.paused) || (S.mouth === 'mic' && micStream);
-  if (!live) return 0;
+  if (S.mouth !== 'mic' || !micStream) return 0;
   analyser.getFloatTimeDomainData(abuf);
   let s = 0; for (const v of abuf) s += v * v;
   const rms = Math.sqrt(s / abuf.length);
@@ -318,7 +382,7 @@ const mixv = (a, b, w) => a + (b - a) * w;
 // everything that decides the pose of this moment
 function pose(dt) {
   T += dt;
-  const tp = tracker.p, faceOk = tracker.ok;
+  const tp = tracker.p, faceOk = tracker.ok && !exporting;
   // camera samples are filtered when they arrive (~30 per second), not on every screen frame
   if (faceOk && tracker.seq !== camSeq) {
     const cdt = Math.min(0.2, Math.max(0.005, tracker.last / 1000 - camT)), mc = 0.3 + (10 - S.smooth) * 0.28;
@@ -333,7 +397,7 @@ function pose(dt) {
   camW = Math.max(0, Math.min(1, camW + (faceOk ? dt / 0.5 : -dt / 0.9)));
   const w = camW * camW * (3 - 2 * camW);
   let r = idle.update(dt);
-  if (mode === 'idle' && pointer) {
+  if (mode === 'idle' && pointer && !exporting) {
     const y = Math.max(-1, Math.min(1, pointer.x * 2)), q = Math.max(-1, Math.min(1, pointer.y * 1.7));
     r = { yaw: y + (r.yaw - idle.pos.yaw), pitch: q + (r.pitch - idle.pos.pitch), roll: y * 5 + (r.roll - idle.pos.roll), lookX: y, lookY: q };
   }
@@ -359,7 +423,7 @@ function pose(dt) {
   for (const [s, k] of [['L', 'eyeL'], ['R', 'eyeR']]) lids[s] = fo[k] == null ? lid(cam[k]) : toward(lids[s], fo[k], dt, 0.03);
   // mouth: opens at once, closes a little slower
   const tm = want('mouth', S.mouth !== 'cam' ? audioLevel(dt) : tp.mouth * w);
-  mouthS = toward(mouthS, tm, dt, tm > mouthS ? 0.022 : 0.06);
+  mouthS = toward(mouthS, tm, dt, S.mouth === 'audio' ? 0.012 : tm > mouthS ? 0.022 : 0.06);   // a file is already smooth
   smile = toward(smile, want('smile', tp.smile * w), dt, 0.1);
   const g = S.gain / 100;
   return {
@@ -387,7 +451,7 @@ const hook = window.__vugoke = {
 
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-  if (!hook.manual) tick(dt);
+  if (!hook.manual && !exporting) { tick(dt); if (audioEl && !audioEl.paused) drawWave(); }
   requestAnimationFrame(frame);
 }
 function tick(dt, over) {
@@ -400,6 +464,8 @@ function tick(dt, over) {
   const bgc = { green: '#00b140', blue: '#0047bb', magenta: '#ff00ff' }[S.bg];
   if (bgc) { og.fillStyle = bgc; og.fillRect(0, 0, out.width, out.height); }
   else if (S.bg === 'image' && bgImg) { const s = Math.max(out.width / bgImg.width, out.height / bgImg.height); og.drawImage(bgImg, (out.width - bgImg.width * s) / 2, (out.height - bgImg.height * s) / 2, bgImg.width * s, bgImg.height * s); }
+
+  else if (S.bg === 'video' && bgVid && bgVid.readyState >= 2) { const a = bgVid.videoWidth, b = bgVid.videoHeight, s = Math.max(out.width / a, out.height / b); og.drawImage(bgVid, (out.width - a * s) / 2, (out.height - b * s) / 2, a * s, b * s); }
 
   if (model) {
     // v: the part of the model's own coordinates that its canvas shows (it can be larger than the model)
@@ -426,9 +492,51 @@ function pickType() {
   for (const m of list) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
+function showResult(blob, ext, text) {
+  if ($('pv').src) URL.revokeObjectURL($('pv').src);
+  recBlob = blob; recExt = ext;
+  $('pv').src = URL.createObjectURL(blob); $('pv').style.display = 'block'; $('b-save').style.display = 'flex'; $('rec-result').hidden = false;
+  document.dispatchEvent(new Event('v:recorded'));
+  status(`${text}(${(blob.size / 1048576).toFixed(1)}MB・${ext.toUpperCase()})。「動画を保存」で保存できます`);
+}
+
+// ---------- voice + picture -> one finished video ----------
+let exporting = null;
+$('b-export-video').addEventListener('click', async () => {
+  if (exporting) { exporting.stop = true; return; }
+  if (!voice || !model || (rec && rec.state === 'recording')) return;
+  pauseAudio();
+  const FPS = 30, withVideo = S.bg === 'video' && bgVid;
+  const cfg = S.bg === 'alpha' ? null : await canExport(out.width, out.height, FPS);
+  if (!cfg) {                                                  // transparent, or an older browser: play it once and record
+    $('c-sync').checked = true; status('再生しながら録画します。声が終わると自動で止まります'); S.mouth = 'audio'; $('s-mouth').value = 'audio'; startRec(); return;
+  }
+  const start = withVideo ? delay : 0, seconds = withVideo && $('s-len').value === 'video' ? bgVid.duration : start + voice.duration + 0.4;
+  const job = exporting = { t: -1, stop: false }, btn = $('b-export-video'), t0 = performance.now(), old = S.mouth;
+  S.mouth = 'audio'; btn.textContent = 'やめる'; $('exp-bar').hidden = false; $('s-size').disabled = $('b-rec').disabled = true;
+  try {
+    let sound = null;
+    if (withVideo && S.bgvol > 0) { try { sound = await actx.decodeAudioData(await bgFile.arrayBuffer()); } catch (e) { sound = null; } }   // a video without sound
+    const mix = await mixdown([{ buffer: voiceBuf, gain: S.vol / 100, start }, { buffer: sound, gain: S.bgvol / 100, loop: true }], seconds);
+    if (withVideo) bgVid.pause();
+    try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
+    const blob = await renderVideo({
+      canvas: out, cfg, fps: FPS, seconds, mix, stopped: () => job.stop,
+      draw: async (t, dt) => { job.t = t - start; if (withVideo) await seek(bgVid, Math.min(t % bgVid.duration, bgVid.duration - 0.01)); tick(dt); },
+      progress: p => { $('exp-fill').style.width = p * 100 + '%'; const left = (performance.now() - t0) / 1000 * (1 - p) / Math.max(p, 1e-3); $('exp-note').textContent = `書き出し中 ${Math.floor(p * 100)}%` + (p > 0.03 ? `・残り約${left < 60 ? Math.ceil(left) + '秒' : Math.ceil(left / 60) + '分'}` : ''); },
+    });
+    if (blob) showResult(blob, 'mp4', '動画ができました'); else status('書き出しをやめました');
+  } catch (e) { console.error(e); status('書き出せませんでした: ' + (e && e.message || e)); }
+  finally {
+    exporting = null; S.mouth = old; btn.textContent = '動画を書き出す'; $('exp-bar').hidden = true; $('exp-fill').style.width = 0; $('s-size').disabled = $('b-rec').disabled = false;
+    $('exp-note').textContent = '声と映像を合わせた1本の動画ができます。大きさと背景は「録画」タブで変えられます。';
+    if (wake) { wake.release().catch(() => {}); wake = null; }
+    last = performance.now();
+  }
+});
 let recBusy = false;
 async function startRec() {
-  if (recBusy) return; recBusy = true;
+  if (recBusy || exporting) return; recBusy = true;
   try { await beginRec(); }
   catch (e) { rec = null; recEnded(); status('録画を始められませんでした: ' + (e && e.message || e)); }
   finally { recBusy = false; }
@@ -448,16 +556,14 @@ async function beginRec() {
     video.forEach(t => t.stop());                                  // the narration track is kept for the next recording
     recEnded();
     if (!parts.length) { status('録画できませんでした。もう一度お試しください'); return; }
-    if ($('pv').src) URL.revokeObjectURL($('pv').src);
-    recBlob = new Blob(parts, { type: type || 'video/webm' });
-    $('pv').src = URL.createObjectURL(recBlob); $('pv').style.display = 'block'; $('b-save').style.display = 'flex'; $('rec-result').hidden = false; document.dispatchEvent(new Event('v:recorded'));
-    status(`録画できました(${(recBlob.size / 1048576).toFixed(1)}MB・${recExt.toUpperCase()})。「動画を保存」で保存できます`);
+    showResult(new Blob(parts, { type: type || 'video/webm' }), recExt, '録画できました');
   };
   rec.start(500); recStart = performance.now();
-  if (withAudio && $('c-sync').checked) { audioEl.currentTime = 0; audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; }
+  if (withAudio && $('c-sync').checked) { playVoice(0); }
   $('s-size').disabled = true;
   $('b-rec').textContent = '録画を止める'; $('b-rec').classList.add('recording');
-  try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }   // keep the phone awake $('badge').style.display = 'block';
+  $('badge').style.display = 'block';
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }   // keep the phone awake
   clearInterval(timer); $('rec-time').textContent = '0:00';
   timer = setInterval(() => { const s = Math.floor((performance.now() - recStart) / 1000); $('rec-time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 250);
 }

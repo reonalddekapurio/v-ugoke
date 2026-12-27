@@ -20,7 +20,7 @@
 </defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <span class="ver" id="ver" title="この版の更新時刻">12/27 15:46 版</span>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 17:06 版</span>
   <div class="mode" role="group" aria-label="画面の切り替え">
     <button id="m-studio" aria-pressed="true">撮影</button>
     <button id="m-rig" aria-pressed="false">モデル調整</button>
@@ -52,6 +52,7 @@
   <aside id="studio">
     <div class="tabs" role="tablist">
       <button role="tab" id="t-move" aria-selected="true" aria-controls="p-move">動き</button>
+      <button role="tab" id="t-voice" aria-selected="false" aria-controls="p-voice">音声</button>
       <button role="tab" id="t-rec" aria-selected="false" aria-controls="p-rec">録画</button>
       <button role="tab" id="t-model" aria-selected="false" aria-controls="p-model">モデル</button>
     </div>
@@ -70,15 +71,9 @@
         <h2>口の動き</h2>
         <select id="s-mouth" aria-label="口の動かし方">
           <option value="cam">カメラ(自分の口の開き)</option>
-          <option value="audio">音声ファイル(ナレーション)</option>
+          <option value="audio">音声ファイル(「音声」タブ)</option>
           <option value="mic">マイク(自分の声)</option>
         </select>
-        <div id="audio-ui" style="display:none">
-          <label class="l" for="f-audio">音声ファイル</label>
-          <input type="file" id="f-audio" accept="audio/*">
-          <label class="chk"><input type="checkbox" id="c-sync" checked> 録画開始と同時に再生</label>
-          <button class="btn small wide" id="b-play" disabled>▶ 再生</button>
-        </div>
         <div class="meter" aria-hidden="true"><i id="meter"></i></div>
       </div>
       <div class="sec">
@@ -106,6 +101,40 @@
       </div>
     </div>
 
+    <div class="pane" id="p-voice" role="tabpanel" aria-labelledby="t-voice" hidden>
+      <div class="sec">
+        <h2>1. 音声を入れる</h2>
+        <input type="file" id="f-audio" accept="audio/*,.wav,.mp3,.m4a" aria-label="音声ファイル">
+        <div id="audio-ui" hidden>
+          <canvas id="wave" height="56" title="押した所から再生"></canvas>
+          <div class="row eq"><button class="btn small" id="b-play">▶ 再生</button><span class="time" id="v-time"></span></div>
+        </div>
+        <p class="note" id="voice-note">声に合わせて口が動きます。wav・mp3・m4a が使えます。</p>
+      </div>
+      <div class="sec">
+        <h2>2. 映像に重ねる <small>なくてもOK</small></h2>
+        <label class="btn small wide" for="f-video">旅の動画を選ぶ</label>
+        <input type="file" id="f-video" accept="video/*" hidden>
+        <div class="row eq" style="margin-top:8px" id="spots"><button class="btn small" data-s="left">左下</button><button class="btn small" data-s="mid">中央</button><button class="btn small" data-s="right">右下</button></div>
+        <div id="video-ui" hidden>
+          <label class="l" for="r-bgvol">映像の音 <span id="v-bgvol"></span></label>
+          <input type="range" id="r-bgvol" min="0" max="100" value="30">
+          <label class="l" for="r-delay">声が始まるまで <span id="v-delay"></span></label>
+          <input type="range" id="r-delay" min="0" max="20" step="0.5" value="0">
+          <label class="l" for="s-len">動画の長さ</label>
+          <select id="s-len"><option value="voice">声が終わるまで</option><option value="video">映像の最後まで</option></select>
+        </div>
+        <label class="l" for="r-vol">声の大きさ <span id="v-vol"></span></label>
+        <input type="range" id="r-vol" min="0" max="200" value="100">
+      </div>
+      <div class="sec">
+        <h2>3. 動画にする</h2>
+        <button class="btn main wide" id="b-export-video" disabled>動画を書き出す</button>
+        <div class="meter" id="exp-bar" hidden style="height:8px"><i id="exp-fill"></i></div>
+        <p class="note" id="exp-note">声と映像を合わせた1本の動画ができます。大きさと背景は「録画」タブで変えられます。</p>
+      </div>
+    </div>
+
     <div class="pane" id="p-rec" role="tabpanel" aria-labelledby="t-rec" hidden>
       <div class="sec" id="rec-result" hidden>
         <h2>録画した動画</h2>
@@ -120,10 +149,11 @@
           <button class="sw" data-v="magenta"><i style="background:#f0f"></i>桃</button>
           <button class="sw" data-v="alpha"><i style="background:repeating-conic-gradient(#d5dae3 0 25%,#fff 0 50%) 0 0/14px 14px"></i>透明</button>
           <button class="sw" data-v="image"><i style="background:linear-gradient(#bfe3ff 55%,#8fbf7f 55%)"></i>画像</button>
+          <button class="sw" data-v="video"><i style="background:linear-gradient(120deg,#2d3a55 50%,#5d7ba6 50%)"></i>動画</button>
         </div>
         <select id="s-bg" hidden>
           <option value="green">緑</option><option value="blue">青</option><option value="magenta">桃</option>
-          <option value="alpha">透明</option><option value="image">画像</option>
+          <option value="alpha">透明</option><option value="image">画像</option><option value="video">動画</option>
         </select>
         <input type="file" id="f-bg" accept="image/*" aria-label="背景の画像" style="display:none;margin-top:12px">
         <p class="note">編集ソフトで重ねるなら緑がおすすめです。透明は WebM で保存されます。</p>
@@ -136,6 +166,10 @@
           <option value="1080x1080">正方形 1080×1080</option>
           <option value="1280x720">横長 1280×720(軽い)</option>
         </select>
+      </div>
+      <div class="sec">
+        <label class="chk"><input type="checkbox" id="c-sync" checked> 録画開始と同時に音声を再生</label>
+        <p class="note" style="margin-top:0">カメラで顔を動かしながら、声だけ音声ファイルにしたいときに使います。</p>
       </div>
       <div class="sec">
         <button class="btn small wide" id="b-clean">撮影画面だけにする(F)</button>

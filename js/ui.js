@@ -1,6 +1,6 @@
 // Tabs, background swatches and the 撮影 / モデル調整 switch.
 const $ = id => document.getElementById(id);
-const TABS = ['move', 'rec', 'model'];
+const TABS = ['move', 'voice', 'rec', 'model'];
 export function showTab(k) {
   for (const t of TABS) { $('t-' + t).setAttribute('aria-selected', t === k); $('t-' + t).tabIndex = t === k ? 0 : -1; $('p-' + t).hidden = t !== k; }
 }
