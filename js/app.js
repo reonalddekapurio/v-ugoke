@@ -403,7 +403,7 @@ function tick(dt, over) {
 
   if (model) {
     // v: the part of the model's own coordinates that its canvas shows (it can be larger than the model)
-    const pl = place(), v = model.view || { x: 0, y: 0, w: model.width, h: model.height };
+    const pl = (hook.zoom && hook.zoom(out, model)) || place(), v = model.view || { x: 0, y: 0, w: model.width, h: model.height };
     const fit = Math.min(out.height * 0.96 / model.height, out.width * 0.96 / model.width) * pl.s;
     if (model.setScale) model.setScale(fit);
     model.update(F, dt);

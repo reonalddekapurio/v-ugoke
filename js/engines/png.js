@@ -6,6 +6,7 @@
 // leans from the waist (_body), and long hair is a chain of springs that hangs from the head.
 // All distances are multiples of the face width, so a rig of any resolution moves the same.
 import { MeshRenderer } from './mesh.js';
+import { isLayered, ensureCurves, eyeAt } from './eye.js';
 
 const MOUTH_FALLBACK = {
   half: ['half', 'open', 'wide', 'closed'],
@@ -76,6 +77,7 @@ export class PngEngine {
     const imgs = [];
     const walk = o => { if (o && typeof o === 'object') { if (o.img) imgs.push(o.img); else Object.values(o).forEach(walk); } };
     walk(P);
+    for (const k of ['eyeL', 'eyeR', 'eyes']) if (isLayered(P[k])) ensureCurves(P[k]);
     for (const k of ['sideHairL', 'sideHairR', 'backHair']) {
       if (!P[k]) continue;
       const c = { cx: 0, d: [], back: k === 'backHair' };
@@ -104,6 +106,12 @@ export class PngEngine {
   bounds() {
     const { x, y, w, h } = this.F, R = this.rig.pivot;
     return { neck: [...R.neck], face: { x, y, w, h }, hairRootY: R.sideHairY, waistY: R.waistY };
+  }
+
+  // the curves of the layered eyes, as live objects: move a point and the next frame shows it
+  eyeCurves() {
+    const P = this.rig.parts;
+    return Object.fromEntries(['eyeL', 'eyeR', 'eyes'].filter(k => isLayered(P[k])).map(k => [k, P[k].curve]));
   }
 
   // ---------- movement ----------
@@ -257,7 +265,7 @@ export class PngEngine {
     const box = o.box || boxOf([a]);
     const alpha = o.alpha == null ? 1 : o.alpha;
     if (alpha <= 0.003) return;
-    if (this.mesh.ok) { this.mesh.draw(box, o.nx || 10, o.ny || 10, a, o.b, o.mix || 0, alpha, f); return; }
+    if (this.mesh.ok) { this.mesh.draw(box, o.nx || 10, o.ny || 10, a, o.b, o.mix || 0, alpha, f, o.inside); return; }
     // no WebGL: the head moves and tilts as one flat piece, the body stands still
     const g = this.g, k = this.scale, w = a.w || a.img.width, h = a.h || a.img.height, S = this.s, B = this.rig.ball, q = [0, 0];
     const t = o.body ? 0 : (S.roll + S.yaw * 1.6) * RAD, c = Math.cos(t) * k, s = Math.sin(t) * k, X = a.x + w / 2 - B.cx, Y = a.y + h / 2 - B.cy;
@@ -297,8 +305,24 @@ export class PngEngine {
     };
   }
 
+  _layeredEye(eye, amount) {
+    const p = this.p, w = this.w, E = this.rig.tune.eyeDepth, L = eye.layers, depth = 0.98 + 0.05 * E;
+    const k = clamp(amount, 0, 1), e = eyeAt(eye, k - 0.09 * w.surprised * (1 - k), w.happy, clamp((p.eyeX || 0) * E, -1.2, 1.2), clamp((p.eyeY || 0) * E, -1.2, 1.2));
+    const on = f => (x, y, q) => { f(x, y, q); this._head(q[0], q[1], depth, q); };
+    if (!this.mesh.ok) {                       // flat fallback: the lash moves down, the eye behind it disappears
+      if (k < 0.6) { this._part(L.white); this._part(L.iris); this._part(L.lashLow); }
+      this._part(L.crease); this._part({ ...L.lash, y: L.lash.y + e.shift });
+      return;
+    }
+    if (k < 0.995) this._part(L.white, on(e.white), { b: L.iris, inside: true, nx: 24, ny: 8 });
+    this._part(L.lashLow, on(e.lashLow), { nx: 20, ny: 3, alpha: 1 - smooth(0.85, 1, k) });
+    this._part(L.crease, on(e.crease), { nx: 20, ny: 3 });
+    this._part(L.lash, on(e.lash), { nx: 44, ny: 12, box: [e.strip.s0, e.strip.n0, e.strip.s1, e.strip.n1] });
+  }
+
   _eye(k, amount) {
     const eye = this.rig.parts[k];
+    if (isLayered(eye)) { this._layeredEye(eye, amount); return; }
     if (!eye || !eye.frames || !eye.frames.length) return;
     const fr = eye.frames, n = fr.length, p = this.p, w = this.w, F = this.F, b = boxOf(fr);
     const E = this.rig.tune.eyeDepth, depth = 0.98 + 0.05 * E;

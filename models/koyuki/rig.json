@@ -2,227 +2,472 @@
  "format": "v-ugoke/png-rig@1",
  "name": "Koyuki",
  "size": [
-  760,
-  1000
+  1520,
+  2000
  ],
  "pivot": {
   "neck": [
-   380.9,
-   439.0
+   761.8,
+   878.0
   ],
-  "sideHairY": 255.0
+  "sideHairY": 510.0
  },
  "parts": {
   "backHair": {
    "src": "back_hair.png",
-   "x": 122,
-   "y": 20
+   "x": 296,
+   "y": 40
+  },
+  "neck": {
+   "src": "neck.png",
+   "x": 646,
+   "y": 825
   },
   "body": {
    "src": "body.png",
    "x": 0,
-   "y": 379
+   "y": 965
   },
   "face": {
    "src": "face.png",
-   "x": 235,
-   "y": 129
+   "x": 470,
+   "y": 255
+  },
+  "browL": {
+   "src": "brow_L.png",
+   "x": 515,
+   "y": 484
+  },
+  "browR": {
+   "src": "brow_R.png",
+   "x": 829,
+   "y": 483
   },
   "eyeL": {
    "frames": [
     {
-     "src": "eyeA00.png",
-     "x": 252,
-     "y": 288
+     "src": "eyeL_00.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA01.png",
-     "x": 253,
-     "y": 254
+     "src": "eyeL_01.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA02.png",
-     "x": 253,
-     "y": 252
+     "src": "eyeL_02.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA03.png",
-     "x": 253,
-     "y": 252
+     "src": "eyeL_03.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA04.png",
-     "x": 253,
-     "y": 251
+     "src": "eyeL_04.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA05.png",
-     "x": 253,
-     "y": 251
+     "src": "eyeL_05.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA06.png",
-     "x": 253,
-     "y": 251
+     "src": "eyeL_06.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA07.png",
-     "x": 253,
-     "y": 251
+     "src": "eyeL_07.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA08.png",
-     "x": 253,
-     "y": 250
+     "src": "eyeL_08.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA09.png",
-     "x": 254,
-     "y": 250
+     "src": "eyeL_09.png",
+     "x": 503,
+     "y": 549
     },
     {
-     "src": "eyeA10.png",
-     "x": 255,
-     "y": 250
+     "src": "eyeL_10.png",
+     "x": 503,
+     "y": 549
+    },
+    {
+     "src": "eyeL_11.png",
+     "x": 503,
+     "y": 549
+    },
+    {
+     "src": "eyeL_12.png",
+     "x": 503,
+     "y": 549
+    },
+    {
+     "src": "eyeL_13.png",
+     "x": 503,
+     "y": 549
+    },
+    {
+     "src": "eyeL_14.png",
+     "x": 503,
+     "y": 549
     }
-   ]
+   ],
+   "layers": {
+    "white": {
+     "src": "eyeL_white.png",
+     "x": 520,
+     "y": 581
+    },
+    "iris": {
+     "src": "eyeL_iris.png",
+     "x": 555,
+     "y": 586
+    },
+    "lashLow": {
+     "src": "eyeL_lashLow.png",
+     "x": 564,
+     "y": 689
+    },
+    "lash": {
+     "src": "eyeL_lash.png",
+     "x": 503,
+     "y": 570
+    },
+    "crease": {
+     "src": "eyeL_crease.png",
+     "x": 550,
+     "y": 549
+    }
+   },
+   "curve": {
+    "open": [
+     [
+      507.0,
+      618.0
+     ],
+     [
+      545.0,
+      597.0
+     ],
+     [
+      596.0,
+      584.0
+     ],
+     [
+      645.0,
+      587.0
+     ],
+     [
+      690.0,
+      603.0
+     ]
+    ],
+    "closed": [
+     [
+      503,
+      634
+     ],
+     [
+      546,
+      657
+     ],
+     [
+      597,
+      668
+     ],
+     [
+      648,
+      657
+     ],
+     [
+      692,
+      631
+     ]
+    ],
+    "low": [
+     [
+      522.0,
+      634.0
+     ],
+     [
+      560.0,
+      686.0
+     ],
+     [
+      612.0,
+      703.0
+     ],
+     [
+      655.0,
+      689.0
+     ],
+     [
+      680.0,
+      618.0
+     ]
+    ]
+   }
   },
   "eyeR": {
    "frames": [
     {
-     "src": "eyeB00.png",
-     "x": 411,
-     "y": 282
+     "src": "eyeR_00.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB01.png",
-     "x": 393,
-     "y": 252
+     "src": "eyeR_01.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB02.png",
-     "x": 391,
-     "y": 251
+     "src": "eyeR_02.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB03.png",
-     "x": 391,
-     "y": 250
+     "src": "eyeR_03.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB04.png",
-     "x": 390,
-     "y": 250
+     "src": "eyeR_04.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB05.png",
-     "x": 390,
-     "y": 250
+     "src": "eyeR_05.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB06.png",
-     "x": 390,
-     "y": 250
+     "src": "eyeR_06.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB07.png",
-     "x": 390,
-     "y": 250
+     "src": "eyeR_07.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB08.png",
-     "x": 389,
-     "y": 248
+     "src": "eyeR_08.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB09.png",
-     "x": 389,
-     "y": 248
+     "src": "eyeR_09.png",
+     "x": 827,
+     "y": 549
     },
     {
-     "src": "eyeB10.png",
-     "x": 389,
-     "y": 248
+     "src": "eyeR_10.png",
+     "x": 827,
+     "y": 549
+    },
+    {
+     "src": "eyeR_11.png",
+     "x": 827,
+     "y": 549
+    },
+    {
+     "src": "eyeR_12.png",
+     "x": 827,
+     "y": 549
+    },
+    {
+     "src": "eyeR_13.png",
+     "x": 827,
+     "y": 549
+    },
+    {
+     "src": "eyeR_14.png",
+     "x": 827,
+     "y": 549
     }
-   ]
+   ],
+   "layers": {
+    "white": {
+     "src": "eyeR_white.png",
+     "x": 838,
+     "y": 581
+    },
+    "iris": {
+     "src": "eyeR_iris.png",
+     "x": 851,
+     "y": 586
+    },
+    "lashLow": {
+     "src": "eyeR_lashLow.png",
+     "x": 862,
+     "y": 689
+    },
+    "lash": {
+     "src": "eyeR_lash.png",
+     "x": 827,
+     "y": 570
+    },
+    "crease": {
+     "src": "eyeR_crease.png",
+     "x": 842,
+     "y": 549
+    }
+   },
+   "curve": {
+    "open": [
+     [
+      829.0,
+      603.0
+     ],
+     [
+      874.0,
+      587.0
+     ],
+     [
+      923.0,
+      584.0
+     ],
+     [
+      974.0,
+      597.0
+     ],
+     [
+      1012.0,
+      618.0
+     ]
+    ],
+    "closed": [
+     [
+      827.0,
+      631
+     ],
+     [
+      871.0,
+      657
+     ],
+     [
+      922.0,
+      668
+     ],
+     [
+      973.0,
+      657
+     ],
+     [
+      1016.0,
+      634
+     ]
+    ],
+    "low": [
+     [
+      839.0,
+      618.0
+     ],
+     [
+      864.0,
+      689.0
+     ],
+     [
+      907.0,
+      703.0
+     ],
+     [
+      959.0,
+      686.0
+     ],
+     [
+      997.0,
+      634.0
+     ]
+    ]
+   }
   },
   "mouth": {
    "closed": {
-    "src": "mouth_0.png",
-    "x": 354,
-    "y": 409
-   },
-   "half": {
-    "src": "mouth_1.png",
-    "x": 364,
-    "y": 413
-   },
-   "open": {
-    "src": "mouth_2.png",
-    "x": 361,
-    "y": 406
-   },
-   "wide": {
-    "src": "mouth_3.png",
-    "x": 354,
-    "y": 407
-   },
-   "o": {
-    "src": "mouth_o.png",
-    "x": 371,
-    "y": 409
+    "src": "mouth_closed.png",
+    "x": 710,
+    "y": 818
    },
    "smile": {
-    "src": "mouth_smug.png",
-    "x": 360,
-    "y": 413
+    "src": "mouth_smile.png",
+    "x": 713,
+    "y": 811
    },
    "frown": {
     "src": "mouth_frown.png",
-    "x": 360,
-    "y": 413
+    "x": 721,
+    "y": 819
+   },
+   "half": {
+    "src": "mouth_half.png",
+    "x": 723,
+    "y": 819
+   },
+   "open": {
+    "src": "mouth_open.png",
+    "x": 717,
+    "y": 809
+   },
+   "wide": {
+    "src": "mouth_wide.png",
+    "x": 707,
+    "y": 808
+   },
+   "o": {
+    "src": "mouth_o.png",
+    "x": 739,
+    "y": 813
    },
    "laugh": {
     "src": "mouth_laugh.png",
-    "x": 355,
-    "y": 406
+    "x": 700,
+    "y": 806
    }
   },
   "sideHairL": {
    "src": "side_hair_L.png",
-   "x": 129,
-   "y": 234
+   "x": 416,
+   "y": 249
   },
   "sideHairR": {
    "src": "side_hair_R.png",
-   "x": 475,
-   "y": 234
+   "x": 952,
+   "y": 249
   },
   "frontHair": {
    "src": "front_hair.png",
-   "x": 239,
-   "y": 20
+   "x": 506,
+   "y": 82
   },
   "fx": {
    "blush": {
     "src": "fx_blush.png",
-    "x": 226,
-    "y": 340
+    "x": 485,
+    "y": 688
    },
    "sweat": {
     "src": "fx_sweat.png",
-    "x": 548,
-    "y": 198
+    "x": 1097,
+    "y": 393
    },
    "anger": {
     "src": "fx_anger.png",
-    "x": 583,
-    "y": 123
+    "x": 1170,
+    "y": 243
    },
    "sparkle": {
     "src": "fx_sparkle.png",
-    "x": 160,
-    "y": 259
+    "x": 322,
+    "y": 515
    }
   }
  }

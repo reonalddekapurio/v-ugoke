@@ -12,7 +12,12 @@ export const ROLES = [
   ['backHair', '後ろ髪'],
   ['frontHair', '前髪・髪飾り'],
   ['sideHair', '横髪(左右は自動)'],
-  ['eyeOpen', '目(開き)'],
+  ['eyeWhite', '目:白目(左右は自動)'],
+  ['eyeIris', '目:黒目・瞳・ハイライト'],
+  ['eyeLash', '目:上まつげ'],
+  ['eyeLashLow', '目:下まつげ'],
+  ['eyeCrease', '目:二重の線'],
+  ['eyeOpen', '目(開き・1枚にまとまった絵)'],
   ['eyeClosed', '目(閉じ)'],
   ['mouth.closed', '口:閉じ'],
   ['mouth.half', '口:少し開き'],
@@ -57,6 +62,12 @@ function guess(l) {
   if (nm(/半目/)) return 'none';
   if (has(/閉じ目|目閉|closed ?eye|eye ?closed|blink/) || (has(/目|eye/) && nm(/閉じ|closed/))) return 'eyeClosed';
   if (has(/眉|brow/)) return 'brow';
+  // separate eye parts: with white + lash the eye closes by bending the lash
+  if (nm(/下まつ|下睫|下マツ|lower.?(eye)?lash|lash.?(low|bottom|under)|bottom.?lash/)) return 'eyeLashLow';
+  if (nm(/二重(?!あご|顎)|crease|double.?(eye)?lid/)) return 'eyeCrease';
+  if (nm(/まつ毛|まつげ|睫|マツゲ|lash|アイライン|eye.?liner/)) return 'eyeLash';
+  if (nm(/黒目|瞳|虹彩|iris|pupil/) || (nm(/ハイライト|highlight/) && has(/目|瞳|eye|iris/))) return 'eyeIris';
+  if (nm(/白目|sclera|eye.?white|white.?eye/)) return 'eyeWhite';
   if (has(/白目|まつ毛|まつげ|睫|黒目|瞳|ハイライト|iris|pupil|sclera|lash/) || ((has(/目/) && !has(/目差分|目元|目隠/)) || has(/eye/) && !has(/eye ?(patch|liner|shadow)/))) return 'eyeOpen';
   if (has(/口|mouth|唇|teeth|歯|舌|tongue/) || word('lip')) {
     if (nm(/大笑|laugh/)) return 'mouth.laugh';
@@ -293,8 +304,9 @@ export function buildRig(doc) {
     if (l.role === 'none') continue;
     const mid = l.left + l.canvas.width / 2;
     const side = mid < cx ? 'L' : 'R';
-    if (l.role === 'eyeOpen' || l.role === 'eyeClosed') {
-      const st = l.role === 'eyeOpen' ? '.open' : '.closed';
+    if (l.role.startsWith('eye')) {
+      // assignments saved before the eye parts were separate said only "open eye"
+      const g = l.role === 'eyeOpen' ? guess(l) : l.role, st = { eyeClosed: '.closed', eyeWhite: '.white', eyeIris: '.iris', eyeLash: '.lash', eyeLashLow: '.lashLow', eyeCrease: '.crease' }[g] || '.open';
       if (l.canvas.width > fw * 0.55) splitSides(l, cx).forEach(([s, part]) => add('eye' + s + st, part));
       else add('eye' + side + st, l);
     } else if (l.role === 'sideHair') add('sideHair' + side, l);
@@ -319,6 +331,22 @@ export function buildRig(doc) {
     return crop(c);
   };
   const P = { mouth: {}, fx: {} };
+  for (const k of ['eyeL', 'eyeR']) {
+    const parts = ['white', 'iris', 'lash', 'lashLow', 'crease'].filter(s => groups[k + '.' + s]);
+    if (!parts.length) continue;
+    const loose = groups[k + '.open'] || [], order = l => doc.layers.findIndex(d => d === l || (d.name === l.name && d.path === l.path));
+    const all = [...parts.flatMap(s => groups[k + '.' + s]), ...loose].sort((a, b) => order(a) - order(b));
+    if (parts.includes('white') && parts.includes('lash')) {
+      const layers = Object.fromEntries(parts.map(s => [s, comp(groups[k + '.' + s])]).filter(e => e[1]));
+      // eye pictures without a clear name: behind the white = skin of the lid, in front = moves with the crease
+      const w0 = order(groups[k + '.white'][0]), front = loose.filter(l => order(l) > w0), back = loose.filter(l => order(l) < w0);
+      if (front.length) layers.crease = comp([...(groups[k + '.crease'] || []), ...front]);
+      if (back.length) (groups.face = groups.face || []).push(...back);
+      P[k] = { layers, hole: comp(all) };
+      delete groups[k + '.open']; delete groups[k + '.closed'];
+    } else groups[k + '.open'] = all;        // not enough parts to bend: use them as one picture
+    for (const s of parts) delete groups[k + '.' + s];
+  }
   for (const [k, list] of Object.entries(groups)) {
     const part = comp(list);
     if (!part) continue;
@@ -332,6 +360,7 @@ export function buildRig(doc) {
   }
   for (const k of ['eyeL', 'eyeR', 'eyes']) {
     if (!P[k]) continue;
+    if (P[k].layers) { if (P.face) fillFace(P.face, P[k].hole); delete P[k].hole; continue; }
     if (P.face && P[k].open) fillFace(P.face, P[k].open);
     const e = P[k];
     if (e.open && !e.closed) e.closed = closedEye(e.open, k === 'eyeL' ? 1 : k === 'eyeR' ? -1 : 0);

@@ -21,12 +21,14 @@ const TESTS = [
 export function initEditor({ status, getKey, onExport, onReassign, canReassign }) {
   const $ = id => document.getElementById(id), svg = $('handles'), out = $('out'), stage = $('stage');
   const hook = () => window.__vugoke;
-  let eng = null, base = null, active = false, test = null, t0 = 0, part = null, undo = [], drag = null, saveT = 0;
+  let blink = -1, both = true, eng = null, base = null, active = false, test = null, t0 = 0, part = null, undo = [], drag = null, saveT = 0;
 
   // ---------- state of one model: tune + pivot + ball + part offsets ----------
   const get = path => path.split('.').reduce((o, k) => o && o[k], eng && eng.rig.parts);
   const leaves = path => { const l = []; const w = o => { if (o && typeof o === 'object') { if (o.img) l.push(o); else Object.values(o).forEach(w); } }; w(get(path)); return l; };
-  const snap = () => ({ tune: { ...eng.rig.tune }, pivot: JSON.parse(JSON.stringify(eng.rig.pivot)), ball: { ...eng.rig.ball }, off: { ...eng.rig._off } });
+  const curves = () => (eng && eng.eyeCurves && eng.eyeCurves()) || {};
+  const hasCurves = () => Object.values(curves()).some(c => c && c.closed && c.closed.length);
+  const snap = () => ({ eye: JSON.parse(JSON.stringify(curves())), tune: { ...eng.rig.tune }, pivot: JSON.parse(JSON.stringify(eng.rig.pivot)), ball: { ...eng.rig.ball }, off: { ...eng.rig._off } });
   function apply(s) {
     const r = eng.rig;
     for (const [k] of PARTS) {                       // move parts by the difference between the wanted and the present offset
@@ -34,9 +36,17 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
       if (dx || dy) for (const p of leaves(k)) { p.x += dx; p.y += dy; }
     }
     Object.defineProperty(r, '_off', { value: { ...s.off }, writable: true, configurable: true, enumerable: false });
+    const now = curves();                            // written into the live points, so the engine sees them at once
+    for (const e in s.eye || {}) for (const c in s.eye[e]) (s.eye[e][c] || []).forEach((q, i) => { const t = now[e] && now[e][c] && now[e][c][i]; if (t) { t[0] = q[0]; t[1] = q[1]; } });
     Object.assign(r.tune, s.tune); Object.assign(r.pivot, JSON.parse(JSON.stringify(s.pivot || {}))); Object.assign(r.ball, s.ball);
   }
-  const changed = () => { clearTimeout(saveT); const key = 'rigEdit:' + getKey(); saveT = setTimeout(() => idbSet(key, snap()), 300); };
+  function nudge(to) {                               // place the chosen part at an offset; the points of an eye go with it
+    const s = snap(), a = s.off[part] || [0, 0], dx = to[0] - a[0], dy = to[1] - a[1];
+    s.off[part] = to;
+    for (const c of Object.values((s.eye || {})[part] || {})) for (const q of c || []) { q[0] += dx; q[1] += dy; }
+    apply(s);
+  }
+  const changed = () => { clearTimeout(saveT); const key = 'rigEdit:' + getKey(); saveT = setTimeout(() => idbSet(key, { ...snap(), size: [eng.width, eng.height] }), 300); };
   const remember = () => { undo.push(snap()); if (undo.length > 60) undo.shift(); $('e-undo').disabled = false; };
 
   async function setModel(e) {
@@ -46,7 +56,7 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
       base = snap();
       const key = getKey(), saved = await idbGet('rigEdit:' + key);
       if (!eng || eng !== e) return;
-      if (saved) { apply(saved); rebuild(); }
+      if (saved && String(saved.size || [760, 1000]) === String([eng.width, eng.height])) { apply(saved); rebuild(); }   // edits of an older picture size do not fit
     }
     draw();
   }
@@ -66,6 +76,11 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
         <span><i style="background:${C.neck}"></i>首:頭が回る中心</span>
         <span><i style="background:${C.hair}"></i>横髪が揺れはじめる高さ</span>
         <span><i style="background:${C.waist}"></i>腰:体が傾く中心</span></div></div>
+      ${hasCurves() ? `<div class="sec"><h2>まばたきの形</h2>
+        <button class="btn small wide" id="e-blink" aria-pressed="false">閉じた目の形を直す</button>
+        <div id="e-lidbox" hidden><label class="l" for="e-lid">まぶた <span>開く ↔ 閉じる</span></label><input type="range" id="e-lid" min="0" max="1" step="0.01" value="1">
+        <label class="chk"><input type="checkbox" id="e-both" checked> 左右の目を同じ形にする</label></div>
+        <p class="note">まつげの線に沿った点をドラッグして、閉じたときの弧を決めます。途中の形は自動でつながります。</p></div>` : ''}
       ${TUNE.map(([h, l]) => `<div class="sec"><h2>${h}</h2>${l.map(([k, n]) => `<label class="l" for="e-${k}">${n} <span id="ev-${k}"></span></label><input type="range" id="e-${k}" data-k="${k}" min="0" max="2" step="0.05">`).join('')}</div>`).join('')}
       <div class="sec"><h2>パーツの位置</h2>
         <select id="e-part" aria-label="動かすパーツ"><option value="">パーツを選ぶ</option>${PARTS.filter(([k]) => leaves(k).length).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
@@ -82,6 +97,12 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
       r.addEventListener('change', () => { first = true; });
       r.addEventListener('dblclick', () => { remember(); eng.rig.tune[r.dataset.k] = 1; sync(); changed(); });
     });
+    blink = -1; if (hook()) hook().zoom = null;
+    if ($('e-blink')) {
+      $('e-blink').addEventListener('click', () => { const on = blink < 0; blink = on ? 1 : -1; run(null); hook().zoom = on ? closeUp : null; $('e-blink').classList.toggle('on', on); $('e-blink').setAttribute('aria-pressed', on); $('e-blink').textContent = on ? 'できた' : '閉じた目の形を直す'; $('e-lidbox').hidden = !on; $('e-lid').value = 1; });
+      $('e-lid').addEventListener('input', e => { blink = +e.target.value; });
+      $('e-both').checked = both; $('e-both').addEventListener('change', e => { both = e.target.checked; });
+    }
     $('e-part').addEventListener('change', e => { part = e.target.value || null; e.target.blur(); });
     $('e-undo').addEventListener('click', back);
     $('e-reset').addEventListener('click', () => { remember(); apply(base); rebuild(); sync(); changed(); status('最初の状態に戻しました(「元に戻す」で取り消せます)'); });
@@ -105,14 +126,20 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
     const h = hook();
     if (h && eng) {
       const def = TESTS.find(x => x[0] === test);
-      h.force = Object.assign({}, ZERO, def ? def[2]((performance.now() - t0) / 1000) : null);
+      h.force = Object.assign({}, ZERO, def ? def[2]((performance.now() - t0) / 1000) : blink >= 0 ? { eyeL: blink, eyeR: blink } : null);
       handles(!def);
     } else svg.innerHTML = '';
     requestAnimationFrame(loop);
   }
   function setActive(on) {
     active = on;
-    if (on) { draw(); run(null); requestAnimationFrame(loop); } else { run(null); part = null; if (hook()) hook().force = null; svg.innerHTML = ''; }
+    if (on) { draw(); run(null); requestAnimationFrame(loop); } else { run(null); part = null; blink = -1; if (hook()) { hook().force = null; hook().zoom = null; } svg.innerHTML = ''; }
+  }
+
+  // while the eyelids are edited the picture shows the eyes large
+  function closeUp(o, m) {
+    const f = m.bounds().face, base = Math.min(o.height * 0.96 / m.height, o.width * 0.96 / m.width), fit = Math.min(o.width, o.height * 1.3) * 0.86 / f.w;
+    return { s: fit / base, x: (m.width / 2 - f.x - f.w / 2) * fit / o.width, y: ((m.height - f.y - f.h * 0.5) * fit - o.height / 2) / o.height };
   }
 
   // ---------- drag handles over the picture ----------
@@ -127,6 +154,16 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
     const dot = (id, x, y, col, cur = 'grab') => `<circle data-h="${id}" cx="${x}" cy="${y}" r="${9 * fat}" fill="${col}" stroke="#fff" stroke-width="3" style="pointer-events:all;cursor:${cur};filter:drop-shadow(0 1px 3px #0006)"/>`;
     const sq = (id, x, y, cur) => `<rect data-h="${id}" x="${x - 7 * fat}" y="${y - 7 * fat}" width="${14 * fat}" height="${14 * fat}" rx="3" fill="#fff" stroke="${C.face}" stroke-width="3" style="pointer-events:all;cursor:${cur}"/>`;
     const line = (y, col) => `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#fff" stroke-width="4" opacity=".7"/><line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2" stroke-dasharray="7 6"/>`;
+    if (blink >= 0) {
+      const h = Object.entries(curves()).map(([e, c]) => {
+        const q = c.closed || []; if (!q.length) return '';
+        const path = q.map(a => X(a[0]) + ',' + Y(a[1])).join(' ');
+        return `<polyline points="${path}" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/><polyline points="${path}" fill="none" stroke="${C.face}" stroke-width="1.6" stroke-dasharray="4 4"/>` +
+          q.map((a, i) => dot(`eye.${e}.${i}`, X(a[0]), Y(a[1]), C.face).replace(/ r="[^"]+"/, ` r="${6 * fat}"`)).join('');
+      }).join('');
+      if (h !== shown) svg.innerHTML = shown = h;
+      return;
+    }
     const bx = X(B.cx), by = Y(B.cy), rx = B.rx * r.scale * k, ry = B.ry * r.scale * k, hy = Y(P.sideHairY), wy = Y(P.waistY);
     const html = `<ellipse cx="${bx}" cy="${by}" rx="${rx}" ry="${ry}" fill="none" stroke="#fff" stroke-width="4" opacity=".7"/><ellipse cx="${bx}" cy="${by}" rx="${rx}" ry="${ry}" fill="none" stroke="${C.face}" stroke-width="2"/>
       ${line(hy, C.hair)}${line(wy, C.waist)}${dot('ball', bx, by, C.face)}${sq('rx', bx + rx, by, 'ew-resize')}${sq('ry', bx, by + ry, 'ns-resize')}
@@ -146,7 +183,13 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
     e.stopPropagation();
     const [x, y] = rigPoint(e), dx = x - drag.from[0], dy = y - drag.from[1], o = drag.s, r = eng.rig, H = eng.height;
     const cl = (v, a, b) => Math.max(a, Math.min(b, v));
-    if (!drag.h) { const a = o.off[part] || [0, 0]; const s = snap(); s.off[part] = [Math.round(a[0] + dx), Math.round(a[1] + dy)]; apply(s); }
+    if (!drag.h) { const a = o.off[part] || [0, 0]; nudge([Math.round(a[0] + dx), Math.round(a[1] + dy)]); }
+    else if (drag.h.startsWith('eye.')) {
+      const [, e2, i] = drag.h.split('.'), n = +i, now = curves();
+      const set = (k, j, ax) => { const t = now[k] && now[k].closed[j], f = o.eye[k] && o.eye[k].closed[j]; if (t && f) { t[0] = f[0] + ax; t[1] = f[1] + dy; } };
+      set(e2, n, dx);
+      if (both) { const k = e2 === 'eyeL' ? 'eyeR' : 'eyeL'; if (now[k]) set(k, now[k].closed.length - 1 - n, -dx); }
+    }
     else if (drag.h === 'ball') { r.ball.cx = o.ball.cx + dx; r.ball.cy = o.ball.cy + dy; }
     else if (drag.h === 'rx') r.ball.rx = Math.max(20, o.ball.rx + dx);
     else if (drag.h === 'ry') r.ball.ry = Math.max(20, o.ball.ry + dy);
@@ -161,8 +204,8 @@ export function initEditor({ status, getKey, onExport, onReassign, canReassign }
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (d && part && !/INPUT|SELECT/.test(e.target.tagName)) {
       e.preventDefault(); if (!e.repeat) remember();
-      const n = (e.shiftKey ? 10 : 1) * Math.max(1, Math.round(eng.width / 760)), s = snap(), a = s.off[part] || [0, 0];
-      s.off[part] = [a[0] + d[0] * n, a[1] + d[1] * n]; apply(s); rebuild(); changed();
+      const n = (e.shiftKey ? 10 : 1) * Math.max(1, Math.round(eng.width / 760)), a = (eng.rig._off || {})[part] || [0, 0];
+      nudge([a[0] + d[0] * n, a[1] + d[1] * n]); rebuild(); changed();
     }
   });
   return { setModel, setActive };

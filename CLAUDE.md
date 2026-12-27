@@ -14,6 +14,7 @@ js/tracker.js         MediaPipe Face Mesh で顔を読む → 画面基準の値
 js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
 js/engines/mesh.js    WebGLで画像を格子にして曲げて描く(png.js が使う)
+js/engines/eye.js     パーツ分けした目。まつげの線を曲げて閉じる(png.js が使う)
 js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → 足りない目・口を作る → リグ化
 js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
 models/koyuki/        同梱サンプル(rig.json + PNG)
