@@ -68,7 +68,7 @@ export function ensureCurves(eye) {
   if (!eye.strip) Object.defineProperty(eye, 'strip', { value: null, writable: true, configurable: true, enumerable: false });
   const good = a => Array.isArray(a) && a.length >= 3;
   Object.defineProperty(eye, 'thick', { value: strokeWidth(S.img), writable: true, configurable: true, enumerable: false });
-  if (good(C.open) && good(C.low) && good(C.closed)) { eye.strip = stripOf(S, C.open); return; }
+  if (good(C.open) && good(C.low) && good(C.closed)) { smileOf(C); eye.strip = stripOf(S, C.open); return; }
   const x0 = Math.max(S.x + 1, W.x), x1 = Math.min(S.x + S.img.width - 2, W.x + W.img.width - 1);
   const xs = [0, 0.25, 0.5, 0.75, 1].map(t => x0 + (x1 - x0) * t);
   // one value per x: the middle one of the columns around it, so a single hair does not disturb it
@@ -102,7 +102,14 @@ export function ensureCurves(eye) {
     const mid = top + h * 0.68, end = p => Math.min(mid - h * 0.12, p[1] + (top + h * 0.5 - p[1]) * 0.7), a = end(O[0]), b = end(O[n]);
     C.closed = O.map((p, i) => { const t = i / n; return [p[0], Math.round((a + (b - a) * t + (mid - (a + b) / 2) * 4 * t * (1 - t)) * 10) / 10]; });
   }
+  smileOf(C);
   eye.strip = stripOf(S, C.open);
+}
+// the laughing eye: an arch, high in the middle, its ends low
+function smileOf(C) {
+  if (Array.isArray(C.smile) && C.smile.length === C.closed.length) return;
+  const n = C.closed.length - 1, top = Math.min(...C.open.map(p => p[1])), h = Math.max(4, Math.max(...C.low.map(p => p[1])) - top);
+  C.smile = C.closed.map((p, i) => { const t = 2 * i / n - 1; return [Math.round((p[0] - t * h * 0.03) * 10) / 10, Math.round((top + h * (0.34 + 0.37 * Math.pow(Math.abs(t), 1.8))) * 10) / 10]; });
 }
 // how far the drawn lash reaches along and across its centre line
 function stripOf(part, open) {
@@ -121,17 +128,21 @@ function stripOf(part, open) {
 // ---------- the eye at this moment ----------
 // k: 0 open .. 1 closed (a little below 0 = wide open); smile: 0..1; gx, gy: gaze -1..1
 // returns point movers in rig pixels (before the head turns)
-export function eyeAt(eye, k, smile, gx, gy) {
+// lift: the lower lid pushed up by a smiling cheek; sc, rot: size and turn of the iris; shine: size of the highlights
+export function eyeAt(eye, k, smile, gx, gy, { lift = 0, sc = 1, rot = 0, shine = 1, sx = 0 } = {}) {
   const c = eye.curve, L = eye.layers, mix = (A, B, t) => A.map((p, i) => [p[0] + (B[i][0] - p[0]) * t, p[1] + (B[i][1] - p[1]) * t]);
   const O = sample(c.open), T = c.smile && smile > 0 ? mix(c.closed, c.smile, smile) : c.closed;
   const C = sample(mix(c.open, T, k)), T0 = sample(T), B = sample(c.low);
   const rise = Math.pow(Math.max(0, k), 2.2);
-  const lowY = x => { const y = yAt(B, x); return y + (yAt(T0, x) - y) * rise; };
+  const bl = B[0], bw = Math.max(1, B[N * 2] - bl), bh = Math.max(...c.low.map(p => p[1])) - Math.min(...c.open.map(p => p[1]));
+  const lowY = x => { const u = clamp((x - bl) / bw * 2 - 1, -1, 1), y = yAt(B, x) - lift * bh * 0.2 * (1 - 0.75 * u * u); return y + (yAt(T0, x) - y) * rise; };
   const ic = L.iris ? [L.iris.x + L.iris.img.width / 2, L.iris.y + L.iris.img.height / 2] : [0, 0], iw = L.iris ? L.iris.img.width : 0;
   const room = Math.max(iw * 0.1, (L.white.img.width - iw) / 2 + iw * 0.06);
   const kk = Math.max(0, k), sy = 1 - 0.1 * kk;
   const under = (eye.thick || 8) * 0.75;
   const cx = ic[0] + gx * Math.min(iw * 0.19, room), cy = ic[1] + gy * iw * 0.13 + 0.15 * kk * (get(T0, N / 2, 1) - ic[1]);
+  const co = Math.cos(rot), si = Math.sin(rot);
+  const lid = (x, y, q) => { const o = yAt(O, x), h = yAt(B, x) - o, up = yAt(C, x), s = h > 3 ? clamp((lowY(x) - up) / h, 0, 1.3) : clamp(1 - k, 0, 1.1); q[0] = x; q[1] = up + (y - o) * s; };
   return {
     // the lash is a strip of mesh along its stroke: s = place along it (0..N, a little past the ends), n = distance across it.
     // It is read from the open curve and set down on the bent one, so nothing folds and the thickness stays right
@@ -151,9 +162,14 @@ export function eyeAt(eye, k, smile, gx, gy) {
     },
     // also tells which point of the iris picture lies here (q[2], q[3])
     white(x, y, q) {
-      const o = yAt(O, x), h = yAt(B, x) - o, up = yAt(C, x), s = h > 3 ? clamp((lowY(x) - up) / h, 0, 1.3) : clamp(1 - k, 0, 1.1);
-      q[0] = x; q[1] = up + (y - o) * s;
-      q[2] = ic[0] + q[0] - cx; q[3] = ic[1] + (q[1] - cy) / sy;
+      lid(x, y, q);
+      const X = (q[0] - cx) / sc, Y = (q[1] - cy) / sy / sc;
+      q[2] = ic[0] + X * co + Y * si; q[3] = ic[1] + Y * co - X * si;
+    },
+    // the highlights follow the gaze a little less than the iris: they belong to the light, not to the eye
+    shine(x, y, q) {
+      lid(x, y, q);
+      q[2] = ic[0] + (q[0] - ic[0] - (cx - ic[0]) * 0.86 - sx) / shine; q[3] = ic[1] + (q[1] - ic[1] - (cy - ic[1]) * 0.86) / sy / shine;
     },
     lashLow(x, y, q) { q[0] = x; q[1] = y + lowY(x) - yAt(B, x); },
     crease(x, y, q) { q[0] = x; q[1] = y + (yAt(C, x) - yAt(O, x)) * 0.4; },

@@ -11,7 +11,8 @@ vec4 pick(sampler2D t, vec4 r, vec2 at){
 }
 void main(){ 
   vec4 c = pick(t0, r0, v);
-  if (inside > 0.5) { vec4 b = pick(t1, r1, v2); c = vec4(b.rgb * c.a + c.rgb * (1.0 - b.a), c.a); }   // b is seen only through a (iris in the eye)
+  if (inside > 1.5) { c = pick(t1, r1, v2) * c.a; }                       // b alone, cut to the shape of a (highlight, shadow on the face)
+  else if (inside > 0.5) { vec4 b = pick(t1, r1, v2); c = vec4(b.rgb * c.a + c.rgb * (1.0 - b.a), c.a); }   // b is seen only through a (iris in the eye)
   else if (mixv > 0.0) c = mix(c, pick(t1, r1, v), mixv);
   gl_FragColor = c * alpha; }`;
 
@@ -88,7 +89,7 @@ export class MeshRenderer {
 
   // box: [x0, y0, x1, y1]; a, b: {img, x, y} (w, h: stretch to this size); f(x, y, out) writes the moved point
   // out[4], out[5]: the place in the picture, when the grid itself does not run in picture coordinates (a strip along a stroke)
-  // inside: b is not mixed with a but laid over it and cut to its shape; f then also writes b's own point to out[2], out[3]
+  // inside: b is not mixed with a but laid over it and cut to its shape; 2 = only b, cut to its shape. f then also writes b's own point to out[2], out[3]
   draw(box, nx, ny, a, b, mixv, alpha, f, inside) {
     const gl = this.gl, nv = (nx + 1) * (ny + 1);
     if (!this.buf || this.buf.length < nv * 6) this.buf = new Float32Array(nv * 6);
@@ -115,7 +116,7 @@ export class MeshRenderer {
     gl.uniform4f(this.u.r0, a.x, a.y, a.w || a.img.width, a.h || a.img.height);
     if (b) gl.uniform4f(this.u.r1, b.x, b.y, b.w || b.img.width, b.h || b.img.height);
     gl.uniform1f(this.u.mixv, b ? mixv : 0);
-    gl.uniform1f(this.u.inside, inside && b ? 1 : 0);
+    gl.uniform1f(this.u.inside, inside && b ? +inside : 0);
     gl.uniform1f(this.u.alpha, alpha);
     gl.drawElements(gl.TRIANGLES, nx * ny * 6, gl.UNSIGNED_SHORT, 0);
   }

@@ -67,8 +67,8 @@ export class Live2DEngine {
     set('ParamEyeBallX', p.eyeX || 0); set('ParamEyeBallY', -(p.eyeY || 0));
     set('ParamEyeLOpen', 1 - p.eyeR);              // Live2D "L" = the model's left = screen right
     set('ParamEyeROpen', 1 - p.eyeL);
-    const w = p.ex || {}, smile = w.happy || 0;
-    set('ParamEyeLSmile', smile); set('ParamEyeRSmile', smile);
+    const w = p.ex || {}, smile = Math.max(w.happy || 0, w.joy || 0, 0.5 * (w.soft || 0));
+    set('ParamEyeLSmile', Math.max(smile, w.wink || 0)); set('ParamEyeRSmile', smile);
     set('ParamMouthOpenY', p.mouth);
     set('ParamMouthForm', Math.max(-1, Math.min(1, p.smile * 2 + smile) - 2 * (w.annoyed || 0)));
     set('ParamBreath', (p.breath + 1) / 2);

@@ -24,11 +24,12 @@ const S = Object.assign({
 const persist = () => saveSettings(S);
 
 // ---------- expressions ----------
-const EXS = [['normal', 'ふつう'], ['happy', 'にっこり'], ['smug', 'ドヤ'], ['surprised', '驚き'], ['annoyed', 'むっ'], ['sweat', '汗'], ['sparkle', 'キラキラ'], ['sleepy', '眠い']];
+const EXS = [['normal', 'ふつう'], ['happy', 'にっこり'], ['smug', 'ドヤ'], ['surprised', '驚き'], ['annoyed', 'むっ'], ['sweat', '汗'], ['sparkle', 'キラキラ'], ['sleepy', '眠い'],
+  ['soft', 'ほほえみ'], ['wink', 'ウィンク'], ['joy', '笑い泣き'], ['moved', 'うるうる'], ['cry', '泣き'], ['shy', '照れ'], ['love', 'ハート目'], ['idea', 'ひらめき'], ['puff', 'ぷくー'], ['pale', '青ざめ'], ['squeeze', '><'], ['dizzy', 'ぐるぐる'], ['blank', '無の目']];
 let expr = 'normal';
-$('ex').innerHTML = EXS.map(([k, n], i) => `<button class="btn${i ? '' : ' on'}" data-e="${k}" title="キー ${i + 1}">${n}</button>`).join('');
+$('ex').innerHTML = EXS.map(([k, n], i) => `<button class="btn${i ? '' : ' on'}" data-e="${k}" title="${i < 8 ? 'キー ' + (i + 1) : n}">${n}</button>`).join('');
 $('ex').addEventListener('click', e => { const b = e.target.closest('button'); if (b) userExpr(b.dataset.e); });
-function setExpr(k) { expr = k; for (const b of $('ex').children) b.classList.toggle('on', b.dataset.e === k); }
+function setExpr(k) { expr = k; for (const b of $('ex').children) b.classList.toggle('on', b.dataset.e === k); const on = $('ex').querySelector('.on'); if (on && on.scrollIntoView && !exporting) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 
 // ---------- controls ----------
 function bindRange(id, key, label, fmt = v => v) {
@@ -440,6 +441,7 @@ const OE = { yaw: new OneEuro(), pitch: new OneEuro(), roll: new OneEuro(), eyeL
 const cam = { yaw: 0, pitch: 0, roll: 0, eyeL: 0, eyeR: 0 };       // filtered camera values
 const head = { yaw: new Follow(), pitch: new Follow(), roll: new Follow(), eyeX: new Follow(), eyeY: new Follow() };
 const lids = { L: 0, R: 0 }, EW = Object.fromEntries(EXS.map(([k]) => [k, 0]));
+const BLUSH = { happy: 1, joy: 1, shy: 1, love: 1, puff: 0.8, soft: 0.55, wink: 0.6, moved: 0.5, cry: 0.6 };
 const blinker = new Blinker(), idle = new Idle(blinker);
 let last = performance.now(), T = 0, camSeq = 0, camT = 0, camW = 0, blush = 0, mouthS = 0, smile = 0;
 const toward = (v, t, dt, tau) => v + (t - v) * (1 - Math.exp(-dt / tau));
@@ -481,12 +483,13 @@ function pose(dt) {
   // expressions fade in and out
   const ex = want('expr', expr);
   for (const k in EW) EW[k] = toward(EW[k], ex === k ? 1 : 0, dt, 0.085);
-  blush = toward(blush, want('blush', ex === 'happy' || $('c-blush').checked ? 1 : 0), dt, 0.13);
+  blush = toward(blush, want('blush', $('c-blush').checked ? 1 : BLUSH[ex] || 0), dt, 0.13);
   // eyelids: camera, blink and expression together
   const bs = model && model.rig && model.rig.tune ? model.rig.tune.blinkSpeed : 1;
   const auto = w < 1 || S.autoblink ? blinker.update(dt, bs) * (S.autoblink ? 1 : 1 - w) : 0;
-  const lid = c => { const b = Math.max(EW.happy > 0.985 ? 1 : EW.happy, 0.48 * EW.sleepy, c * w); return b + (1 - b) * auto; };
-  for (const [s, k] of [['L', 'eyeL'], ['R', 'eyeR']]) lids[s] = fo[k] == null ? lid(cam[k]) : toward(lids[s], fo[k], dt, 0.03);
+  const shut = Math.max(EW.happy, EW.joy, EW.squeeze), full = v => (v > 0.985 ? 1 : v);
+  const lid = (c, side) => { const b = Math.max(full(shut), side === 'R' ? full(EW.wink) : 0, 0.48 * EW.sleepy, 0.16 * EW.cry, 0.1 * EW.soft, 0.26 * EW.blank, 0.12 * EW.puff, c * w); return b + (1 - b) * auto; };
+  for (const [s, k] of [['L', 'eyeL'], ['R', 'eyeR']]) lids[s] = fo[k] == null ? lid(cam[k], s) : toward(lids[s], fo[k], dt, 0.03);
   // mouth: opens at once, closes a little slower
   const tm = want('mouth', S.mouth !== 'cam' ? audioLevel(dt) : tp.mouth * w);
   mouthS = toward(mouthS, tm, dt, S.mouth === 'audio' ? 0.012 : tm > mouthS ? 0.022 : 0.06);   // a file is already smooth

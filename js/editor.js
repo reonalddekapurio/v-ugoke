@@ -8,8 +8,8 @@ const TUNE = [
   ['表情', [['eyeDepth', '目の立体感'], ['blinkSpeed', 'まばたきの速さ'], ['brow', '眉の動き'], ['mouth', '口の開き']]],
 ];
 const PARTS = [['face', '顔'], ['eyeL', '目(画面の左)'], ['eyeR', '目(画面の右)'], ['eyes', '両目'], ['browL', '眉(画面の左)'], ['browR', '眉(画面の右)'], ['mouth', '口'],
-  ['frontHair', '前髪'], ['sideHairL', '横髪(画面の左)'], ['sideHairR', '横髪(画面の右)'], ['backHair', '後ろ髪'], ['neck', '首'], ['body', '体'],
-  ['fx.blush', '頬の赤み'], ['fx.sweat', '汗'], ['fx.anger', '怒りマーク'], ['fx.sparkle', 'キラキラ']];
+  ['frontHair', '前髪'], ['ornament', '髪飾り'], ['sideHairL', '横髪(画面の左)'], ['sideHairR', '横髪(画面の右)'], ['backHair', '後ろ髪'], ['neck', '首'], ['body', '体'],
+  ['fx.blush', '頬の赤み'], ['fx.sweat', '汗'], ['fx.anger', '怒りマーク'], ['fx.sparkle', 'キラキラ'], ['fx.idea', 'ひらめき'], ['fx.blushLine', '照れの線']];
 const C = { face: '#2457f5', neck: '#e5284b', hair: '#12a36b', waist: '#e08600' };
 const ZERO = { yaw: 0, pitch: 0, roll: 0, eyeL: 0, eyeR: 0, mouth: 0, eyeX: 0, eyeY: 0 };
 const TESTS = [

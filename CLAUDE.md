@@ -18,6 +18,7 @@ js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zi
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
 js/engines/mesh.js    WebGLで画像を格子にして曲げて描く(png.js が使う)
 js/engines/eye.js     パーツ分けした目。まつげの線を曲げて閉じる(png.js が使う)
+js/engines/extra.js   絵にない部品をその場で描く(涙・青ざめ・照れ線・ハート目・ぐるぐる・><・波線の口・電球・前髪の影)。表情の名前一覧 EXPR もここ
 js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → 足りない目・口を作る → リグ化
 js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
 models/koyuki/        同梱サンプル(rig.json + PNG)
@@ -33,7 +34,7 @@ docs/RIG_FORMAT.md    PNGリグの形式
 
 `p` の中身(すべて画面基準。L = 画面の左側):
 `yaw -1..1`(+で画面右を向く)、`pitch -1..1`(+で下)、`roll` 度(+で時計回り)、`eyeL/eyeR 0..1`(1で閉じ)、
-`mouth 0..1`、`shape 'o'|null`、`smile 0..1`、`expr`(normal/happy/smug/surprised/annoyed/sweat/sparkle/sleepy)、`blush 0..1`、`breath -1..1`、
+`mouth 0..1`、`shape 'o'|null`、`smile 0..1`、`expr`(normal と extra.js の EXPR。happy/joy/wink の閉じ目は上向きの弧 `curve.smile`)、`blush 0..1`、`breath -1..1`、
 `ex` 表情ごとの重み 0..1(ゆっくり変わる)、`eyeX/eyeY -1..1` 視線(頭より先に動く)。
 
 任意:`view {x,y,w,h}` = キャンバスに写っている範囲(モデルの座標。頭が傾いても切れないようモデルより広い)、`setScale(s)` = 表示の倍率で直接描く。
@@ -47,6 +48,16 @@ docs/RIG_FORMAT.md    PNGリグの形式
 - Live2D Cubism Core を同梱・コミットしない(`vendor/live2d/live2dcubismcore*.js` は .gitignore 済み)
 - ファイルを追加・変更したら `python3 tools/make_sw.py` を実行して sw.js を更新する
 - claude.ai のアーティファクトとしても動かす:`window.claude` があるときは保存に downloads 機能を使い、Service Worker は登録しない
+
+## 合格判定(公開の前に必ず通す。1つでも外れたら公開しない)
+
+1. `python3 tools/check_turn.py` が「合格」になること(左右・上下・かしげで、目の幅、鼻〜あごの線、首のずれを数字で調べる)
+2. 全表情を正面と左右±1で画像にして目で見る。見る所:左右の目の大きさ、あごの向き、首、涙や効果が髪や髪飾りに隠れないか、袖や髪の切れ端
+3. 急に振り向いた途中のコマも見る(髪・前髪・袖)
+4. 録画、書き出し、PSD、zip の保存と読み直し、スマホ表示
+
+- 目・眉・口は `_keep` で形を保って動かす。顔の丸み `_head` をそのまま掛けると、奥の目だけつぶれる
+- 髪や袖の揺れは、絵を切らずに1枚のまま場所ごとに曲げる(切ると継ぎ目が出る)
 
 ## 動作確認
 

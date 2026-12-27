@@ -25,7 +25,7 @@
   },
   "body": {
    "src": "body.png",
-   "x": 0,
+   "x": -40,
    "y": 965
   },
   "face": {
@@ -52,6 +52,11 @@
     },
     "iris": {
      "src": "eyeL_iris.png",
+     "x": 555,
+     "y": 586
+    },
+    "shine": {
+     "src": "eyeL_shine.png",
      "x": 555,
      "y": 586
     },
@@ -149,6 +154,11 @@
     },
     "iris": {
      "src": "eyeR_iris.png",
+     "x": 851,
+     "y": 586
+    },
+    "shine": {
+     "src": "eyeR_shine.png",
      "x": 851,
      "y": 586
     },
@@ -294,6 +304,11 @@
    "x": 506,
    "y": 82
   },
+  "ornament": {
+   "src": "ornament.png",
+   "x": 979,
+   "y": 262
+  },
   "fx": {
    "blush": {
     "src": "fx_blush.png",
@@ -302,8 +317,8 @@
    },
    "sweat": {
     "src": "fx_sweat.png",
-    "x": 1097,
-    "y": 393
+    "x": 404,
+    "y": 430
    },
    "anger": {
     "src": "fx_anger.png",
@@ -316,5 +331,6 @@
     "y": 515
    }
   }
- }
+ },
+ "hairShadow": true
 }
