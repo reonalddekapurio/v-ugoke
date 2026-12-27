@@ -13,6 +13,9 @@ js/motion.js          動きの部品:なめらかにするフィルター、ま
 js/tracker.js         MediaPipe Face Mesh で顔を読む → 画面基準の値 (yaw, pitch, roll, eyeL/R, mouth…)
 js/lipsync.js         音声ファイルを先に全部読み、口の開き(10ミリ秒ごと)を作る
 js/effects.js         演出(拡大・集中線など11種)。出力キャンバスに直接描く。時刻は自前の時計だけで進む(書き出しと再生が同じ絵になる)
+js/speech/studio.js   「セリフから声を作る」画面。行ごとの再生・表情・間、声の高さと速さ、読み方の辞書。口パク側へ音声と表情の位置を渡す
+js/speech/worker.js   声の本体 Kokoro-82M を ort(wasm)で動かす。重みは int8/int16 で置き、読み込み時に float32 へ戻す(原版と同じ音になる)
+js/speech/g2p.js      英語の文 → 発音記号(misaki の移植)。日本の地名とローマ字は日本語読み
 js/export.js          声+背景動画+モデルを1コマずつ描いてMP4にする(WebCodecs + mp4-muxer)
 js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
@@ -46,6 +49,7 @@ docs/RIG_FORMAT.md    PNGリグの形式
 
 - 外部サーバーへの通信をしない(カメラ映像もモデルも端末の外に出さない)。ライブラリは vendor に置く
 - Live2D Cubism Core を同梱・コミットしない(`vendor/live2d/live2dcubismcore*.js` は .gitignore 済み)
+- 声のデータ(vendor/kokoro 約120MB と vendor/ort)は sw.js の一覧に入れない。使うときだけ読み、worker.js が Cache に残す。中身の形を変えたら worker.js の STORE の番号を上げる
 - ファイルを追加・変更したら `python3 tools/make_sw.py` を実行して sw.js を更新する
 - claude.ai のアーティファクトとしても動かす:`window.claude` があるときは保存に downloads 機能を使い、Service Worker は登録しない
 

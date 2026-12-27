@@ -5,6 +5,7 @@ import { readPsd, autoAssign, askMapping, buildRig } from './engines/psd.js';
 import { Live2DEngine } from './engines/live2d.js';
 import { OneEuro, Follow, Blinker, Idle } from './motion.js';
 import { Effects, FX } from './effects.js';
+import { initStudio } from './speech/studio.js';
 import { analyse } from './lipsync.js';
 import { canExport, mixdown, renderVideo, seek } from './export.js';
 import { initUI, showTab } from './ui.js';
@@ -161,6 +162,9 @@ $('f-audio').addEventListener('change', async e => {
   let buf;
   try { buf = await actx.decodeAudioData(await f.arrayBuffer()); }
   catch (err) { status('この音声は読めませんでした。wav か mp3 で試してください'); return; }
+  useVoice(f, buf);
+});
+function useVoice(f, buf) {
   if (audioEl) { pauseAudio(); audioSrc.disconnect(); URL.revokeObjectURL(audioEl.src); }
   voiceBuf = buf; voice = analyse(buf);
   const el = audioEl = new Audio(URL.createObjectURL(f));
@@ -175,6 +179,13 @@ $('f-audio').addEventListener('change', async e => {
   stopMic(); S.mouth = 'audio'; $('s-mouth').value = 'audio';
   $('audio-ui').hidden = $('mark-ui').hidden = false; $('mark-note').textContent = '再生しながらエフェクトや表情を押すと、その位置を覚えます。書き出した動画にも同じ所で出ます。'; markAt = 0; $('b-export-video').disabled = false; $('voice-note').textContent = '波形を押すと、そこから再生できます。';
   drawWave(); status('音声を読み込みました。「再生」で口の動きを確かめられます');
+}
+initStudio({
+  expressions: EXS, status, save: saveFile, context: () => { ensureAudio(); return actx; }, stopApp: () => { if (audioEl && !audioEl.paused) pauseAudio(); },
+  async onVoice(blob, buf, ex) {                             // the expressions chosen for the lines replace those of the last script; effects stay
+    useVoice(blob, buf); if (!marks.some(m => m.ex)) baseExpr = expr;
+    marks = marks.filter(m => !m.auto && m.t < buf.duration).concat(ex.map(m => ({ ...m, auto: true }))); listMarks(); await playVoice(0);
+  },
 });
 for (const k of ['b-play', 'b-play2']) $(k).addEventListener('click', async () => {
   if (!audioEl) return; await actx.resume();
@@ -677,7 +688,7 @@ addEventListener('click', e => { const b = e.detail > 0 && e.target.closest('but
 const toggleClean = () => document.body.classList.toggle('clean');
 $('b-clean').addEventListener('click', toggleClean);
 addEventListener('keydown', e => {
-  if (e.repeat || e.target.tagName === 'SELECT' || /^(text|number)$/.test(e.target.type) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.repeat || e.target.tagName === 'SELECT' || /^(text|number|textarea)$/.test(e.target.type) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (document.getElementById('dlg-psd').classList.contains('open') || document.body.dataset.mode === 'rig') return;
   if (e.code === 'Space' && e.target.matches('button:focus-visible,video')) return;
   if (e.key >= '1' && e.key <= '8') userExpr(EXS[+e.key - 1][0]);

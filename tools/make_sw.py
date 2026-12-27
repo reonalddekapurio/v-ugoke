@@ -18,7 +18,8 @@ for d, dirs, fs in os.walk(ROOT):
     for f in sorted(fs):
         rel = os.path.relpath(os.path.join(d, f), ROOT).replace(os.sep, '/')
         if f in SKIP_FILES or rel.startswith('vendor/live2d/live2dcubismcore') or f.endswith('.md'): continue
-        files.append('./' + rel)
+        big = rel.startswith(('vendor/kokoro/', 'vendor/ort/'))     # the voice (120 MB) is fetched on first use and kept by js/speech/worker.js
+        if not big: files.append('./' + rel)
         with open(os.path.join(d, f), 'rb') as fh: h.update(rel.encode()); h.update(fh.read())
 files.insert(0, './')
 ver = h.hexdigest()[:10]
@@ -29,11 +30,15 @@ self.addEventListener('install', e => {{
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 }});
 self.addEventListener('activate', e => {{
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && !k.startsWith('v-ugoke-voice')).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 }});
 self.addEventListener('fetch', e => {{
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.match(e.request, {{ ignoreSearch: true }}).then(r => r || fetch(e.request)));
+  const keep = e.request.url.includes('/vendor/ort/');         // the runtime of the voice: kept after its first use
+  e.respondWith(caches.match(e.request, {{ ignoreSearch: true }}).then(r => r || fetch(e.request).then(n => {{
+    if (keep && n.ok) {{ const c = n.clone(); e.waitUntil(caches.open('v-ugoke-voice-1').then(s => s.put(e.request, c)).catch(() => {{}})); }}
+    return n;
+  }})));
 }});
 """
 open(os.path.join(ROOT, 'sw.js'), 'w', encoding='utf-8').write(sw)

@@ -20,7 +20,7 @@
 </defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <span class="ver" id="ver" title="この版の更新時刻">12/27 18:23 版</span>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 19:27 版</span>
   <div class="mode" role="group" aria-label="画面の切り替え">
     <button id="m-studio" aria-pressed="true">撮影</button>
     <button id="m-rig" aria-pressed="false">モデル調整</button>
@@ -104,7 +104,24 @@
 
     <div class="pane" id="p-voice" role="tabpanel" aria-labelledby="t-voice" hidden>
       <div class="sec">
-        <h2>1. 音声を入れる</h2>
+        <h2>セリフから声を作る <small>英語・無料</small></h2>
+        <ol class="say" id="say-lines"></ol>
+        <button class="btn small wide" id="say-add">+ セリフを足す</button>
+        <label class="l" for="say-voice">声</label>
+        <select id="say-voice"></select>
+        <label class="l" for="r-say-pitch">高さ <span id="v-say-pitch"></span></label>
+        <input type="range" id="r-say-pitch" min="-4" max="6" step="0.5">
+        <label class="l" for="r-say-speed">速さ <span id="v-say-speed"></span></label>
+        <input type="range" id="r-say-speed" min="0.7" max="1.3" step="0.05">
+        <p class="note" id="say-unsure" hidden></p>
+        <details id="say-dic"><summary>読み方の辞書</summary><ul class="say-words" id="say-words"></ul><button class="btn small wide" id="say-word">+ 単語を足す</button><p class="note">例: Koyuki → koyuki。日本の地名は、自動で日本語読みになります。</p></details>
+        <button class="btn main wide" id="say-go" style="margin-top:12px">この声で口パクさせる</button>
+        <div class="meter" id="say-bar" hidden style="height:8px"><i id="say-fill"></i></div>
+        <p class="note" id="say-state" role="status">1行ずつ打って「▶」で聴けます。Enter で次の行。何行もまとめて貼り付けられます。</p>
+        <button class="btn small wide" id="say-save" style="margin-top:8px">声だけを保存(wav)</button>
+      </div>
+      <div class="sec">
+        <h2>1. 音声を入れる <small>上で作った声か、ファイル</small></h2>
         <input type="file" id="f-audio" accept="audio/*,.wav,.mp3,.m4a" aria-label="音声ファイル">
         <div id="audio-ui" hidden>
           <canvas id="wave" class="wave" height="56" title="押した所から再生"></canvas>
