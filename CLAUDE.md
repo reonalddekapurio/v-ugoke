@@ -9,10 +9,12 @@
 index.html            画面(UIはすべてここ)
 css/app.css           見た目
 js/app.js             本体:設定、モデル読み込み、毎フレームの合成、録画、音声、キー操作
+js/motion.js          動きの部品:なめらかにするフィルター、まばたき、カメラなしの自然な動き
 js/tracker.js         MediaPipe Face Mesh で顔を読む → 画面基準の値 (yaw, pitch, roll, eyeL/R, mouth…)
 js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
-js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → リグ化
+js/engines/mesh.js    WebGLで画像を格子にして曲げて描く(png.js が使う)
+js/engines/psd.js     PSD読み込み(ag-psd)→ レイヤー名から役割を推測 → 割り当て画面 → 足りない目・口を作る → リグ化
 js/engines/live2d.js  Live2D(pixi-live2d-display + pixi v6)。Cubism Core は同梱しない
 models/koyuki/        同梱サンプル(rig.json + PNG)
 vendor/               ライブラリ(npm から取得したもの。ライセンスは vendor/licenses/)
@@ -27,7 +29,11 @@ docs/RIG_FORMAT.md    PNGリグの形式
 
 `p` の中身(すべて画面基準。L = 画面の左側):
 `yaw -1..1`(+で画面右を向く)、`pitch -1..1`(+で下)、`roll` 度(+で時計回り)、`eyeL/eyeR 0..1`(1で閉じ)、
-`mouth 0..1`、`shape 'o'|null`、`smile 0..1`、`expr`(normal/happy/smug/surprised/annoyed/sweat/sparkle/sleepy)、`blush 0..1`、`breath -1..1`。
+`mouth 0..1`、`shape 'o'|null`、`smile 0..1`、`expr`(normal/happy/smug/surprised/annoyed/sweat/sparkle/sleepy)、`blush 0..1`、`breath -1..1`、
+`ex` 表情ごとの重み 0..1(ゆっくり変わる)、`eyeX/eyeY -1..1` 視線(頭より先に動く)。
+
+任意:`view {x,y,w,h}` = キャンバスに写っている範囲(モデルの座標。頭が傾いても切れないようモデルより広い)、`setScale(s)` = 表示の倍率で直接描く。
+`window.__vugoke`:編集画面とテスト用(`force` で動きを固定、`manual` + `step(秒, 値)` で1コマずつ描く)。
 
 - Live2D の `ParamEyeLOpen` はモデルの左目 = 画面右 → `1 - p.eyeR`
 

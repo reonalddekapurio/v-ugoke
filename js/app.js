@@ -3,6 +3,9 @@ import { Tracker } from './tracker.js';
 import { PngEngine, resolveRig, exportRigZip } from './engines/png.js';
 import { readPsd, autoAssign, askMapping, buildRig } from './engines/psd.js';
 import { Live2DEngine } from './engines/live2d.js';
+import { OneEuro, Follow, Blinker, Idle } from './motion.js';
+import { initUI, showTab } from './ui.js';
+import { initEditor } from './editor.js';
 import { loadSettings, saveSettings, idbGet, idbSet, saveFile, stamp, withPaths, unzipToFiles } from './util.js';
 
 const $ = id => document.getElementById(id);
@@ -57,24 +60,28 @@ $('s-bg').addEventListener('change', e => { S.bg = e.target.value; $('f-bg').sty
 $('f-bg').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { bgImg = im; }; im.src = URL.createObjectURL(f); });
 
 // ---------- camera ----------
-let mode = 'idle', pointer = null;
+let mode = 'idle', pointer = null, camBusy = false;
+function camOff() { tracker.stop(); $('cam').style.display = 'none'; $('b-cam').textContent = 'カメラで動かす'; }
+tracker.onEnded = () => { camOff(); mode = 'idle'; $('b-idle').classList.add('on'); status('カメラが外れました。「カメラなし」で動かしています'); };
 $('b-cam').addEventListener('click', async () => {
-  if (tracker.running) { tracker.stop(); $('cam').style.display = 'none'; $('b-cam').textContent = 'カメラで動かす'; status('カメラを止めました'); return; }
+  if (camBusy) return;
+  if (tracker.running) { camOff(); mode = 'idle'; $('b-idle').classList.add('on'); status('カメラを止めました'); return; }
+  camBusy = true;
   status('カメラを準備中…(初回は数秒かかります)');
   try {
     await tracker.start();
     mode = 'cam'; $('b-idle').classList.remove('on');
     $('b-cam').textContent = 'カメラを止める';
     $('cam').style.display = S.camview ? 'block' : 'none';
-    status('カメラで動かしています。正面を向いて R を押すと、まっすぐの位置を合わせられます');
+    status('カメラで動かしています。最初の1秒は正面を向いてください(R でいつでも合わせ直せます)');
   } catch (e) {
     if (e && e.code === 'nolib') status('顔の読み取りの部品を読み込めませんでした。「カメラなし」で動かせます');
     else if (e && e.name === 'NotFoundError') status('カメラが見つかりません。「カメラなし」で動かせます');
     else status('カメラを使えませんでした。ブラウザでカメラを許可して、もう一度押してください');
-  }
+  } finally { camBusy = false; }
 });
 $('b-idle').addEventListener('click', () => {
-  if (tracker.running) { tracker.stop(); $('cam').style.display = 'none'; $('b-cam').textContent = 'カメラで動かす'; }
+  if (tracker.running) camOff();
   mode = 'idle'; $('b-idle').classList.add('on');
   status('カメラなし:撮影画面の上でマウスを動かすと、その方向を見ます');
 });
@@ -94,13 +101,13 @@ out.addEventListener('pointermove', e => {
   pl.x = drag.p.x + (e.clientX - drag.x) * k / out.width;
   pl.y = drag.p.y + (e.clientY - drag.y) * k / out.height;
 });
-out.addEventListener('pointerup', () => { if (drag) { drag = null; persist(); } });
+for (const ev of ['pointerup', 'pointercancel']) out.addEventListener(ev, () => { if (drag) { drag = null; persist(); } });
 out.addEventListener('pointerleave', () => { pointer = null; });
 out.addEventListener('wheel', e => { e.preventDefault(); const pl = place(); pl.s = Math.max(0.2, Math.min(5, pl.s * Math.exp(-e.deltaY * 0.0015))); persist(); }, { passive: false });
 $('b-pos').addEventListener('click', () => { S.place[modelKey] = { x: 0, y: 0, s: 1 }; persist(); });
 
 // ---------- audio (file / mic) ----------
-let actx = null, analyser = null, recDest = null, abuf = null, aPeak = 0.04, audioEl = null, micStream = null;
+let actx = null, analyser = null, recDest = null, abuf = null, aPeak = 0.04, audioEl = null, audioSrc = null, micStream = null, micSrc = null;
 function ensureAudio() {
   if (actx) return;
   actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -108,29 +115,43 @@ function ensureAudio() {
   recDest = actx.createMediaStreamDestination();
   abuf = new Float32Array(analyser.fftSize);
 }
-$('s-mouth').value = S.mouth === 'audio' ? 'cam' : S.mouth;
-S.mouth = $('s-mouth').value;
+function stopMic() {
+  if (micSrc) { micSrc.disconnect(); micSrc = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+}
+function pauseAudio() { if (audioEl && !audioEl.paused) audioEl.pause(); $('b-play').textContent = '▶ 再生'; }
+// a file and the microphone need a new choice after every reload
+if (S.mouth !== 'cam') S.mouth = 'cam';
+$('s-mouth').value = S.mouth;
 $('s-mouth').addEventListener('change', async e => {
   S.mouth = e.target.value; persist();
   $('audio-ui').style.display = S.mouth === 'audio' ? 'block' : 'none';
+  stopMic();
+  if (S.mouth !== 'audio') pauseAudio();
+  aPeak = 0.04;
   if (S.mouth === 'mic') {
     try {
       ensureAudio(); await actx.resume();
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      actx.createMediaStreamSource(micStream).connect(analyser);
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (S.mouth !== 'mic' || micStream) { st.getTracks().forEach(t => t.stop()); return; }   // changed while asking
+      micStream = st;
+      micSrc = actx.createMediaStreamSource(st); micSrc.connect(analyser);
       status('マイクの声で口が動きます');
-    } catch (err) { status('マイクを使えませんでした'); }
+    } catch (err) {
+      if (S.mouth === 'mic') { S.mouth = 'cam'; $('s-mouth').value = 'cam'; persist(); }
+      status('マイクを使えませんでした。ブラウザでマイクを許可して、もう一度選んでください');
+    }
   }
 });
 $('f-audio').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   ensureAudio();
-  if (audioEl) audioEl.pause();
-  audioEl = new Audio(URL.createObjectURL(f));
-  const src = actx.createMediaElementSource(audioEl);
-  src.connect(analyser); src.connect(actx.destination); src.connect(recDest);
+  if (audioEl) { pauseAudio(); audioSrc.disconnect(); URL.revokeObjectURL(audioEl.src); }
+  const el = audioEl = new Audio(URL.createObjectURL(f));
+  audioSrc = actx.createMediaElementSource(el);
+  audioSrc.connect(analyser); audioSrc.connect(actx.destination); audioSrc.connect(recDest);
   aPeak = 0.04;
-  audioEl.addEventListener('ended', () => { $('b-play').textContent = '▶ 再生'; });
+  el.addEventListener('ended', () => { if (el === audioEl) $('b-play').textContent = '▶ 再生'; });
   $('b-play').disabled = false;
   status('音声を読み込みました: ' + f.name.slice(0, 50));
 });
@@ -139,21 +160,21 @@ $('b-play').addEventListener('click', async () => {
   if (audioEl.paused) { if (audioEl.ended) audioEl.currentTime = 0; await audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; }
   else { audioEl.pause(); $('b-play').textContent = '▶ 再生'; }
 });
-function audioLevel() {
+function audioLevel(dt) {
   if (!analyser) return 0;
   const live = (S.mouth === 'audio' && audioEl && !audioEl.paused) || (S.mouth === 'mic' && micStream);
   if (!live) return 0;
   analyser.getFloatTimeDomainData(abuf);
   let s = 0; for (const v of abuf) s += v * v;
   const rms = Math.sqrt(s / abuf.length);
-  aPeak = Math.max(aPeak * 0.998, rms, 0.01);
+  aPeak = Math.max(aPeak * Math.exp(-dt * 0.12), rms, 0.01);
   const x = rms / aPeak;
   const gate = 0.1 + (10 - S.mouthSens) * 0.02;
   return Math.max(0, Math.min(1, (x - gate) / 0.7));
 }
 
 // ---------- model loading ----------
-const setModelName = n => { $('model-name').textContent = 'モデル: ' + n; };
+const setModelName = n => { $('model-name').textContent = n; };
 async function useEngine(engine, key, kindLabel) {
   if (model) model.dispose();
   model = engine; modelKey = key;
@@ -166,7 +187,7 @@ async function useEngine(engine, key, kindLabel) {
     b.addEventListener('click', () => engine.setModelExpression(n));
     $('model-ex').appendChild(b);
   }
-  $('b-export').disabled = engine.kind !== 'png';
+  await editor.setModel(engine);
 }
 
 async function loadDefault() {
@@ -179,7 +200,7 @@ async function loadDefault() {
   status('準備OK。「カメラで動かす」を押すと、顔の動きに合わせて動きます');
 }
 
-async function openFiles(list, { remember = true, roles = null } = {}) {
+async function openFiles(list, { remember = true, roles = null, ask = null } = {}) {
   let files = withPaths([...list]);
   try {
     const zip = files.find(f => /\.zip$/i.test(f.name));
@@ -192,11 +213,13 @@ async function openFiles(list, { remember = true, roles = null } = {}) {
       const doc = autoAssign(await readPsd(psd));
       if (roles && roles.length === doc.layers.length) doc.layers.forEach((l, i) => { l.role = roles[i]; });
       else {
+        if (ask && ask.length === doc.layers.length) doc.layers.forEach((l, i) => { l.role = ask[i]; });
         status('パーツの割り当てを確認してください');
         const ok = await askMapping(doc);
         if (!ok) { status('PSDの読み込みをやめました'); return; }
       }
       const rig = buildRig(doc);
+      lastFiles = files; lastRoles = doc.layers.map(l => l.role);
       const e = new PngEngine(); e.load(rig);
       await useEngine(e, 'psd:' + psd.name, 'PSD');
       roles = doc.layers.map(l => l.role);
@@ -220,7 +243,7 @@ async function openFiles(list, { remember = true, roles = null } = {}) {
     if (remember) idbSet('lastModel', { files: files.map(f => ({ name: f.name, path: f.webkitRelativePath || f.name, blob: f })), roles });
   } catch (err) {
     console.error(err);
-    if (err && err.code === 'nocore') status('Live2Dを使うには、右の「Cubism Core を入れる」で live2dcubismcore.min.js を入れてください');
+    if (err && err.code === 'nocore') status('Live2Dを使うには、「モデル」タブの「Cubism Core を入れる」で live2dcubismcore.min.js を入れてください');
     else status('読み込めませんでした: ' + (err && err.message || err));
   }
 }
@@ -262,55 +285,108 @@ $('f-core').addEventListener('change', async e => {
 });
 idbGet('cubismCore').then(b => { if (b) $('l2d-note').textContent = 'Cubism Core は入っています。Live2Dモデルを開けます。'; });
 
-$('b-export').addEventListener('click', async () => {
+async function exportModel() {
   if (!model || model.kind !== 'png') return;
   try { await saveFile(`${model.name || 'model'}_rig.zip`, await exportRigZip(model.rig)); status('モデルをzipで保存しました'); }
-  catch (e) { status('保存できませんでした'); }
+  catch (e) { status(e && e.code === 'declined' ? '保存をやめました' : '保存できませんでした'); }
+}
+// open the PSD again with the assignment dialog
+let lastFiles = null, lastRoles = null;
+const editor = initEditor({
+  status, getKey: () => modelKey, onExport: exportModel,
+  canReassign: () => modelKey.startsWith('psd:') && !!lastFiles,
+  onReassign: () => openFiles(lastFiles, { ask: lastRoles }),
 });
+initUI({ onMode: m => editor.setActive(m === 'rig') });
 
 // ---------- main loop ----------
-const P = { yaw: 0, pitch: 0, roll: 0, eyeL: 0, eyeR: 0, mouth: 0, shape: null, smile: 0, expr: 'normal', blush: 0, breath: 0 };
-let last = performance.now(), blinkT = 2, blinkI = -1, happyLid = 0, blush = 0, mouthS = 0;
-const BLINK = [0.4, 0.8, 1, 1, 0.9, 0.7, 0.5, 0.3, 0.1];
+const OE = { yaw: new OneEuro(), pitch: new OneEuro(), roll: new OneEuro(), eyeL: new OneEuro(), eyeR: new OneEuro() };
+const cam = { yaw: 0, pitch: 0, roll: 0, eyeL: 0, eyeR: 0 };       // filtered camera values
+const head = { yaw: new Follow(), pitch: new Follow(), roll: new Follow(), eyeX: new Follow(), eyeY: new Follow() };
+const lids = { L: 0, R: 0 }, EW = Object.fromEntries(EXS.map(([k]) => [k, 0]));
+const blinker = new Blinker(), idle = new Idle(blinker);
+let last = performance.now(), T = 0, camSeq = 0, camT = 0, camW = 0, blush = 0, mouthS = 0, smile = 0;
+const toward = (v, t, dt, tau) => v + (t - v) * (1 - Math.exp(-dt / tau));
+const mixv = (a, b, w) => a + (b - a) * w;
+
+// everything that decides the pose of this moment
+function pose(dt) {
+  T += dt;
+  const tp = tracker.p, faceOk = tracker.ok;
+  // camera samples are filtered when they arrive (~30 per second), not on every screen frame
+  if (faceOk && tracker.seq !== camSeq) {
+    const cdt = Math.min(0.2, Math.max(0.005, tracker.last / 1000 - camT)), mc = 0.3 + (10 - S.smooth) * 0.28;
+    if (camW < 0.01) for (const k in OE) OE[k].reset();
+    camSeq = tracker.seq; camT = tracker.last / 1000;
+    cam.yaw = OE.yaw.filter(tp.yaw, cdt, mc, 1.2);
+    cam.pitch = OE.pitch.filter(tp.pitch, cdt, mc, 1.2);
+    cam.roll = OE.roll.filter(tp.roll * (S.roll ? -1 : 1), cdt, mc, 0.05);
+    cam.eyeL = OE.eyeL.filter(tp.eyeL, cdt, 4, 1.2); cam.eyeR = OE.eyeR.filter(tp.eyeR, cdt, 4, 1.2);
+  }
+  // when the face is lost the camera fades out into the idle movement, and back in
+  camW = Math.max(0, Math.min(1, camW + (faceOk ? dt / 0.5 : -dt / 0.9)));
+  const w = camW * camW * (3 - 2 * camW);
+  let r = idle.update(dt);
+  if (mode === 'idle' && pointer) {
+    const y = Math.max(-1, Math.min(1, pointer.x * 2)), q = Math.max(-1, Math.min(1, pointer.y * 1.7));
+    r = { yaw: y + (r.yaw - idle.pos.yaw), pitch: q + (r.pitch - idle.pos.pitch), roll: y * 5 + (r.roll - idle.pos.roll), lookX: y, lookY: q };
+  }
+  // the editor can hold any target; it still passes through the smoothing and the physics
+  const fo = hook.force || {}, want = (k, v) => (fo[k] == null ? v : fo[k]);
+  const f = mode === 'idle' ? 9 - S.smooth * 0.5 : 9, om = mixv(f, 38, w);
+  const yaw = head.yaw.to(want('yaw', mixv(r.yaw, cam.yaw, w)), dt, om);
+  const pitch = head.pitch.to(want('pitch', mixv(r.pitch, cam.pitch, w)), dt, om);
+  const roll = head.roll.to(want('roll', mixv(r.roll, cam.roll, w)), dt, om * 0.85);
+  // the eyes reach the new place before the head does
+  const lead = (goal, now) => Math.max(-1, Math.min(1, (goal - now) * 1.8 + now * 0.35));
+  const eyeX = head.eyeX.to(lead(want('yaw', mixv(r.lookX, yaw, w)), yaw), dt, 32);
+  const eyeY = head.eyeY.to(lead(want('pitch', mixv(r.lookY, pitch, w)), pitch), dt, 32);
+
+  // expressions fade in and out
+  const ex = want('expr', expr);
+  for (const k in EW) EW[k] = toward(EW[k], ex === k ? 1 : 0, dt, 0.085);
+  blush = toward(blush, want('blush', ex === 'happy' || $('c-blush').checked ? 1 : 0), dt, 0.13);
+  // eyelids: camera, blink and expression together
+  const bs = model && model.rig && model.rig.tune ? model.rig.tune.blinkSpeed : 1;
+  const auto = w < 1 || S.autoblink ? blinker.update(dt, bs) * (S.autoblink ? 1 : 1 - w) : 0;
+  const lid = c => { const b = Math.max(EW.happy > 0.985 ? 1 : EW.happy, 0.48 * EW.sleepy, c * w); return b + (1 - b) * auto; };
+  for (const [s, k] of [['L', 'eyeL'], ['R', 'eyeR']]) lids[s] = fo[k] == null ? lid(cam[k]) : toward(lids[s], fo[k], dt, 0.03);
+  // mouth: opens at once, closes a little slower
+  const tm = want('mouth', S.mouth !== 'cam' ? audioLevel(dt) : tp.mouth * w);
+  mouthS = toward(mouthS, tm, dt, tm > mouthS ? 0.022 : 0.06);
+  smile = toward(smile, want('smile', tp.smile * w), dt, 0.1);
+  const g = S.gain / 100;
+  return {
+    yaw: yaw * g, pitch: pitch * g, roll: roll * g * 0.85, eyeX, eyeY,
+    eyeL: lids.L, eyeR: lids.R, mouth: mouthS, shape: want('shape', S.mouth === 'cam' && tp.mouthO && faceOk ? 'o' : null), smile,
+    expr: ex, ex: EW, blush, breath: want('breath', S.breath ? breathing(T) : 0),
+  };
+}
+// in, a short stop, a longer out; every breath is a little different
+let bPhase = 0, bT = 0;
+function breathing(t) {
+  bPhase += Math.max(0, Math.min(0.1, t - bT)) / (3.7 + 0.5 * Math.sin(t * 0.13)); bT = t;
+  const x = bPhase % 1;
+  return x < 0.42 ? -Math.cos(Math.PI * x / 0.42) : x < 0.48 ? 1 : Math.cos(Math.PI * (x - 0.48) / 0.52);
+}
+
+// for the editor:  P = the pose drawn last; force = {yaw, pitch, roll, mouth, eyeL, expr, …} to hold targets (null = off);
+//                  outputRect() = where the model is on the output canvas (rig x -> rect.x + x * rect.scale)
+// for tests:       manual = true stops the clock; step(seconds, {final values}) draws one exact moment
+let drawn = null;
+const hook = window.__vugoke = {
+  P: {}, force: null, getModel: () => model, outputRect: () => drawn,
+  manual: false, step: (dt, over) => tick(dt, over), setExpr,
+};
 
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  const t = now / 1000;
-  const tp = tracker.p, faceOk = tracker.ok;
-  // targets
-  let ty, tpi, tr, teL = 0, teR = 0, tm = 0, tsm = 0, shape = null;
-  if (faceOk) { ty = tp.yaw; tpi = tp.pitch; tr = tp.roll * (S.roll ? -1 : 1); teL = tp.eyeL; teR = tp.eyeR; tm = tp.mouth; tsm = tp.smile; shape = tp.mouthO ? 'o' : null; }
-  else if (pointer && mode === 'idle') { ty = pointer.x * 2; tpi = pointer.y * 1.2; tr = -pointer.x * 5; }
-  else { ty = 0.3 * Math.sin(t / 3.3) + 0.1 * Math.sin(t / 1.7); tpi = 0.12 * Math.sin(t / 4.1); tr = 2 * Math.sin(t / 5.7); }
-  if (S.mouth !== 'cam') { tm = audioLevel(); shape = null; }
-  else if (!faceOk) tm = 0;
-  // auto blink
-  let auto = 0;
-  if (!faceOk || S.autoblink) {
-    blinkT -= dt;
-    if (blinkT <= 0 && blinkI < 0) { blinkI = 0; blinkT = 2.5 + Math.random() * 3.5; }
-    if (blinkI >= 0) { auto = BLINK[Math.floor(blinkI)] || 0; blinkI += dt * 30; if (blinkI >= BLINK.length) blinkI = -1; }
-  }
-  // smoothing (frame-rate independent)
-  const a = 1 - Math.pow(1 - 1 / (1 + S.smooth * 0.9), dt * 60);
-  const ae = Math.min(1, a * 2.2);
-  P.yaw += (ty - P.yaw) * a; P.pitch += (tpi - P.pitch) * a; P.roll += (tr - P.roll) * a;
-  P.eyeL += (teL - P.eyeL) * ae; P.eyeR += (teR - P.eyeR) * ae;
-  mouthS += (tm - mouthS) * Math.min(1, ae * 1.3);
-  P.smile += (tsm - P.smile) * a;
-  // expressions
-  const happy = expr === 'happy';
-  happyLid = happy ? Math.min(1, happyLid + dt * 4) : Math.max(0, happyLid - dt * 3);
-  blush = (happy || $('c-blush').checked) ? Math.min(1, blush + dt * 4) : Math.max(0, blush - dt * 4);
-  const sleepy = expr === 'sleepy' ? 0.5 : 0;
-  const g = S.gain / 100;
-  const F = {
-    yaw: P.yaw * g, pitch: P.pitch * g, roll: P.roll * g * 0.8,
-    eyeL: Math.min(1, Math.max(P.eyeL, auto, happyLid, sleepy)), eyeR: Math.min(1, Math.max(P.eyeR, auto, happyLid, sleepy)),
-    mouth: mouthS, shape, smile: P.smile, expr, blush,
-    breath: S.breath ? Math.sin(t * 2 * Math.PI / 3.6) : 0,
-  };
-  $('meter').style.width = (mouthS * 100).toFixed(0) + '%';
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  if (!hook.manual) tick(dt);
+  requestAnimationFrame(frame);
+}
+function tick(dt, over) {
+  const F = hook.P = Object.assign(pose(dt), over);
+  $('meter').style.width = (F.mouth * 100).toFixed(0) + '%';
 
   // background
   og.setTransform(1, 0, 0, 1, 0, 0);
@@ -320,15 +396,19 @@ function frame(now) {
   else if (S.bg === 'image' && bgImg) { const s = Math.max(out.width / bgImg.width, out.height / bgImg.height); og.drawImage(bgImg, (out.width - bgImg.width * s) / 2, (out.height - bgImg.height * s) / 2, bgImg.width * s, bgImg.height * s); }
 
   if (model) {
+    // v: the part of the model's own coordinates that its canvas shows (it can be larger than the model)
+    const pl = place(), v = model.view || { x: 0, y: 0, w: model.width, h: model.height };
+    const fit = Math.min(out.height * 0.96 / model.height, out.width * 0.96 / model.width) * pl.s;
+    if (model.setScale) model.setScale(fit);
     model.update(F, dt);
     model.render();
-    const c = model.canvas, pl = place();
-    const fit = Math.min(out.height * 0.96 / c.height, out.width * 0.96 / c.width) * pl.s;
-    const w = c.width * fit, h = c.height * fit;
-    const x = (out.width - w) / 2 + pl.x * out.width, y = out.height - h + pl.y * out.height;
-    og.drawImage(c, x, y, w, h);
+    const c = model.canvas, x = (out.width - model.width * fit) / 2 + pl.x * out.width, y = out.height + pl.y * out.height;
+    drawn = { x, y: y - model.height * fit, w: model.width * fit, h: model.height * fit, scale: fit };
+    const same = Math.abs(c.height - v.h * fit) < 1;               // already the right size: copy pixel for pixel
+    const w = same ? c.width : v.w * fit, h = same ? c.height : v.h * fit;
+    og.imageSmoothingQuality = 'high';
+    og.drawImage(c, Math.round(x + v.x * fit), Math.round(y - h), w, h);
   }
-  requestAnimationFrame(frame);
 }
 
 // ---------- recording ----------
@@ -340,30 +420,47 @@ function pickType() {
   for (const m of list) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
   return '';
 }
+let recBusy = false;
 async function startRec() {
+  if (recBusy) return; recBusy = true;
+  try { await beginRec(); }
+  catch (e) { rec = null; recEnded(); status('録画を始められませんでした: ' + (e && e.message || e)); }
+  finally { recBusy = false; }
+}
+async function beginRec() {
   if (!window.MediaRecorder) { status('このブラウザは録画に対応していません(Chrome か Safari を使ってください)'); return; }
-  const tracks = [...out.captureStream(30).getVideoTracks()];
+  const video = out.captureStream(30).getVideoTracks(), tracks = [...video];
   const withAudio = S.mouth === 'audio' && audioEl;
   if (withAudio) { await actx.resume(); tracks.push(...recDest.stream.getAudioTracks()); }
   const type = pickType(); recExt = type.includes('mp4') ? 'mp4' : 'webm';
   const bits = out.width * out.height > 2e6 ? 12e6 : 8e6;
   rec = new MediaRecorder(new MediaStream(tracks), type ? { mimeType: type, videoBitsPerSecond: bits } : undefined);
   chunks = [];
-  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const parts = chunks;
+  rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
   rec.onstop = () => {
-    recBlob = new Blob(chunks, { type: type || 'video/webm' });
-    $('pv').src = URL.createObjectURL(recBlob); $('pv').style.display = 'block'; $('b-save').style.display = 'block';
+    video.forEach(t => t.stop());                                  // the narration track is kept for the next recording
+    recEnded();
+    if (!parts.length) { status('録画できませんでした。もう一度お試しください'); return; }
+    if ($('pv').src) URL.revokeObjectURL($('pv').src);
+    recBlob = new Blob(parts, { type: type || 'video/webm' });
+    $('pv').src = URL.createObjectURL(recBlob); $('pv').style.display = 'block'; $('b-save').style.display = 'flex'; $('rec-result').hidden = false; showTab('rec');
     status(`録画できました(${(recBlob.size / 1048576).toFixed(1)}MB・${recExt.toUpperCase()})。「動画を保存」で保存できます`);
   };
   rec.start(500); recStart = performance.now();
   if (withAudio && $('c-sync').checked) { audioEl.currentTime = 0; audioEl.play().catch(() => {}); $('b-play').textContent = '■ 停止'; }
-  $('b-rec').textContent = '■ 録画停止'; $('badge').style.display = 'block';
+  $('s-size').disabled = true;
+  $('b-rec').textContent = '録画を止める'; $('badge').style.display = 'block';
+  clearInterval(timer); $('rec-time').textContent = '0:00';
   timer = setInterval(() => { const s = Math.floor((performance.now() - recStart) / 1000); $('rec-time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 250);
+}
+function recEnded() {
+  clearInterval(timer); $('b-rec').textContent = '録画開始'; $('badge').style.display = 'none'; $('s-size').disabled = false;
 }
 function stopRec() {
   if (rec && rec.state !== 'inactive') rec.stop();
-  clearInterval(timer); $('b-rec').textContent = '● 録画開始'; $('badge').style.display = 'none';
-  if (audioEl && !audioEl.paused && $('c-sync').checked) { audioEl.pause(); $('b-play').textContent = '▶ 再生'; }
+  recEnded();
+  if ($('c-sync').checked) pauseAudio();
 }
 const toggleRec = () => (rec && rec.state === 'recording' ? stopRec() : startRec());
 $('b-rec').addEventListener('click', toggleRec);
@@ -377,8 +474,9 @@ $('b-save').addEventListener('click', async () => {
 const toggleClean = () => document.body.classList.toggle('clean');
 $('b-clean').addEventListener('click', toggleClean);
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (document.getElementById('dlg-psd').classList.contains('open')) return;
+  if (e.repeat || e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.getElementById('dlg-psd').classList.contains('open') || document.body.dataset.mode === 'rig') return;
+  if (e.code === 'Space' && e.target.matches('button:focus-visible,video')) return;
   if (e.key >= '1' && e.key <= '8') setExpr(EXS[+e.key - 1][0]);
   else if (e.key === 'b' || e.key === 'B') $('c-blush').checked = !$('c-blush').checked;
   else if (e.key === 'r' || e.key === 'R') { tracker.calibrate(); status('今の顔の向きを「正面」にしました'); }

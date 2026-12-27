@@ -1,25 +1,50 @@
 // PNG parts rig ("v-ugoke/png-rig@1").
 // A rig is a set of transparent images placed on one canvas, grouped by role.
 // See docs/RIG_FORMAT.md. PSD files are converted into this same structure.
+//
+// Motion works like a Live2D rig: the head is a rounded surface with depth (_head), the body
+// leans from the waist (_body), and long hair is a chain of springs that hangs from the head.
+// All distances are multiples of the face width, so a rig of any resolution moves the same.
+import { MeshRenderer } from './mesh.js';
+
 const MOUTH_FALLBACK = {
   half: ['half', 'open', 'wide', 'closed'],
   open: ['open', 'wide', 'half', 'closed'],
   wide: ['wide', 'open', 'half', 'closed'],
-  o: ['o', 'open', 'half'],
+  o: ['o', 'open', 'half', 'closed'],
   smile: ['smile', 'closed'],
   frown: ['frown', 'closed'],
-  laugh: ['laugh', 'wide', 'open'],
+  laugh: ['laugh', 'wide', 'open', 'closed'],
   closed: ['closed'],
 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const boxOf = l => [Math.min(...l.map(p => p.x)) - 1, Math.min(...l.map(p => p.y)) - 1,
+  Math.max(...l.map(p => p.x + p.img.width)) + 1, Math.max(...l.map(p => p.y + p.img.height)) + 1];
+const TUNE = ['turn', 'nod', 'tilt', 'body', 'breath', 'hair', 'hairSoft', 'bangs', 'brow', 'eyeDepth', 'blinkSpeed', 'mouth'];
+const TAU = Math.PI * 2, RAD = Math.PI / 180;
+const STEP = 1 / 240;                          // physics always runs at this rate, whatever the screen does
+const NODES = 5;                               // points of a hair chain, root to tip
+
+class Spring {
+  constructor(hz, damp) { this.w = this.w0 = TAU * hz; this.z = damp; this.x = 0; this.v = 0; }
+  step(target) { this.v += ((target - this.x) * this.w * this.w - 2 * this.z * this.w * this.v) * STEP; this.x += this.v * STEP; }
+}
 
 export class PngEngine {
   constructor() {
     this.kind = 'png';
     this.canvas = document.createElement('canvas');
-    this.g = this.canvas.getContext('2d');
+    this.mesh = new MeshRenderer(this.canvas);
+    if (!this.mesh.ok) this.g = this.canvas.getContext('2d');       // no WebGL: parts move without bending
     this.rig = null;
-    this.hair = 0; this.hairV = 0;
-    this.lid = [0, 0];
+    this.scale = 1;
+    this.acc = 0; this.time = 0;
+    this.body = { yaw: new Spring(0.95, 0.85), pitch: new Spring(0.95, 0.9), roll: new Spring(0.85, 0.8) };
+    this.bangs = { x: new Spring(2.6, 0.42), r: new Spring(2.4, 0.42) };
+    this.chains = {};
+    this.m = { cur: null, prev: null, mix: 1, hold: 0, lv: 0, sy: 1 };
+    this.w = {};                               // eased expression weights
   }
 
   // rig: parsed rig.json where every {src} has been replaced by {img, x, y}
@@ -27,106 +52,323 @@ export class PngEngine {
     this.rig = rig;
     this.name = rig.name || 'PNGモデル';
     [this.width, this.height] = rig.size;
-    this.canvas.width = this.width; this.canvas.height = this.height;
-    const P = rig.parts;
-    const neck = rig.pivot && rig.pivot.neck;
-    if (!neck) {
-      const f = P.face || P.body;
-      rig.pivot = Object.assign({}, rig.pivot, { neck: f ? [f.x + f.img.width / 2, f.y + f.img.height * 0.95] : [this.width / 2, this.height * 0.45] });
-    }
+    const W = this.width, H = this.height, P = rig.parts;
+    const f = P.face || P.body;
+    rig.pivot = Object.assign({}, rig.pivot);
+    if (!rig.pivot.neck) rig.pivot.neck = f ? [f.x + f.img.width / 2, f.y + f.img.height * (P.face ? 0.9 : 0.1)] : [W / 2, H * 0.45];
     if (rig.pivot.sideHairY == null) {
       const s = P.sideHairL || P.sideHairR;
       rig.pivot.sideHairY = s ? s.y : rig.pivot.neck[1] * 0.6;
     }
+    // F: the face box every movement is measured from
+    const F = P.face ? { x: P.face.x, y: P.face.y, w: P.face.img.width, h: P.face.img.height }
+      : { x: W * 0.32, y: H * 0.12, w: W * 0.36, h: H * 0.32 };
+    this.F = { x: F.x, y: F.y, w: F.w, h: F.h, cx: F.x + F.w / 2, chin: F.y + F.h };
+    const bottom = P.body ? Math.min(H, P.body.y + P.body.img.height) : H;
+    // a bust moves from its lower edge, a full figure from the waist (the legs stand still)
+    if (rig.pivot.waistY == null) rig.pivot.waistY = Math.round(bottom - this.F.chin > F.h * 2.6 ? this.F.chin + F.h * 1.75 : bottom);
+    // the rounded surface of the head; tune: strength of each movement. Both are read every frame, so edits show at once
+    rig.ball = Object.assign({ cx: F.x + F.w / 2, cy: Math.round(F.y + F.h * 0.52), rx: F.w / 2, ry: F.h / 2 }, rig.ball);
+    rig.tune = Object.assign(Object.fromEntries(TUNE.map(k => [k, 1])), rig.tune);
+    // the picture is a little larger than the rig, so a tilted head is never cut. The lower edge stays the rig's.
+    const px = Math.round(W * 0.14), py = Math.round(H * 0.08);
+    this.view = { x: -px, y: -py, w: W + px * 2, h: H + py };
+    const imgs = [];
+    const walk = o => { if (o && typeof o === 'object') { if (o.img) imgs.push(o.img); else Object.values(o).forEach(walk); } };
+    walk(P);
+    for (const k of ['sideHairL', 'sideHairR', 'backHair']) {
+      if (!P[k]) continue;
+      const c = { cx: 0, d: [], back: k === 'backHair' };
+      for (let i = 1; i < NODES; i++) c.d.push(new Spring((c.back ? 3.0 : 2.9) - i * 0.28, 0.5));
+      this.chains[k] = c;
+    }
+    this._hang();
+    if (this.mesh.ok) this.mesh.preload(imgs);
+    this._resize();
+  }
+
+  // the app tells how large the rig is shown, so it is drawn at that size directly (sharper than scaling twice)
+  setScale(s) {
+    s = clamp(s, 0.1, Math.min(2, 4096 / Math.max(this.view.w, this.view.h)));
+    if (Math.abs(s - this.scale) > 1e-4) { this.scale = s; this._resize(); }
+  }
+  _resize() {
+    this.canvas.width = Math.max(1, Math.round(this.view.w * this.scale));
+    this.canvas.height = Math.max(1, Math.round(this.view.h * this.scale));
   }
 
   expressions() { return []; }
+  setModelExpression() {}
+
+  // the points and sizes an editor needs, in rig pixels
+  bounds() {
+    const { x, y, w, h } = this.F, R = this.rig.pivot;
+    return { neck: [...R.neck], face: { x, y, w, h }, hairRootY: R.sideHairY, waistY: R.waistY };
+  }
+
+  // ---------- movement ----------
+  // beside the face the hair follows the head; below y0 it hangs
+  _hang() {
+    const { chin } = this.F, r = this.rig.pivot.sideHairY, soft = 1.6 - 0.6 * this.rig.tune.hairSoft;
+    for (const [k, c] of Object.entries(this.chains)) {
+      const a = this.rig.parts[k], end = a.y + a.img.height;
+      c.y0 = clamp(r + Math.max(0, chin - r) * 0.8, a.y, a.y + (end - a.y) * 0.65);
+      c.len = Math.max(1, end - c.y0); c.cx = a.x + a.img.width / 2;
+      for (const s of c.d) s.w = s.w0 * soft;
+    }
+  }
+  _pose(p) {
+    const T = this.rig.tune;
+    return {
+      yaw: clamp(p.yaw * T.turn, -1.6, 1.6), pitch: clamp(p.pitch * T.nod, -1.6, 1.6),
+      roll: clamp(p.roll * T.tilt, -32, 32), breath: (p.breath || 0) * T.breath,
+    };
+  }
+
+  // body: fixed at the lower edge, moving more and more towards the shoulders
+  _body(x, y, q) {
+    const F = this.F, S = this.s;
+    const W = Math.max(this.rig.pivot.waistY, F.chin + F.h * 0.1), h = clamp((W - y) / (W - F.chin), 0, 1.3), e = Math.pow(h, 1.35);
+    const n = (x - F.cx) / (F.w * 0.9), yaw = S.byaw;
+    const rise = S.breath * smooth(0.25, 0.95, h);
+    q[0] = x + F.w * (yaw * 0.075 * e + yaw * 0.05 * Math.exp(-n * n) * Math.min(1, h * 1.4) * h)
+      + Math.sin(S.broll * RAD) * (W - F.chin) * e + n * rise * F.w * 0.003;
+    q[1] = y + Math.sin(S.broll * RAD) * (x - F.cx) * e * 0.8 + F.w * (S.bpitch * 0.022 * e - rise * 0.0085);
+  }
+
+  // head: a rounded surface turning left/right and up/down. depth 1 = skin, more = in front of it
+  _head(x, y, depth, q) {
+    const B = this.rig.ball, S = this.s, [nx, ny] = this.rig.pivot.neck;
+    const u = (x - B.cx) / B.rx, v = (y - B.cy) / B.ry;
+    const zx = Math.exp(-0.85 * u * u), zy = Math.exp(-(v > 0 ? 0.75 : 0.5) * v * v);
+    const z = zx * zy * depth;
+    let X = x + B.rx * S.yaw * 0.33 * z - (x - B.cx) * S.yaw * S.yaw * 0.035 * zy;
+    // up/down: the middle moves more than the sides, so the line of the eyes becomes an arc
+    let Y = y + B.ry * S.pitch * (0.28 * Math.exp(-0.42 * u * u) * zy * depth - 0.044);
+    // turning tips the head a little too, which keeps it from looking like a slide
+    const a = (S.roll + S.yaw * 1.6) * RAD, c = Math.cos(a), s = Math.sin(a);
+    X -= nx; Y -= ny;
+    q[0] = nx + X * c - Y * s + S.neckX;
+    q[1] = ny + X * s + Y * c + S.neckY;
+  }
+
+  // the neck joins the two: its lower end belongs to the body, its upper end to the head
+  _neck(x, y, q) {
+    const F = this.F;
+    this._body(x, y, q);
+    const w = 0.85 * smooth(F.chin + F.h * 0.03, F.chin - F.h * 0.22, y);
+    if (w <= 0) return;
+    const bx = q[0], by = q[1];
+    this._head(x, y, 1, q);
+    q[0] = bx + (q[0] - bx) * w; q[1] = by + (q[1] - by) * w;
+  }
+
+  _setState(t) {
+    const B = this.body, q = [0, 0], T = this.rig.tune.body;
+    this.s = {
+      yaw: t.yaw, pitch: t.pitch, roll: t.roll, breath: t.breath,
+      byaw: B.yaw.x * T, bpitch: B.pitch.x * T, broll: B.roll.x * T, neckX: 0, neckY: 0,
+    };
+    const [nx, ny] = this.rig.pivot.neck, y = Math.max(ny, this.F.chin);
+    this._body(nx, y, q);
+    this.s.neckX = q[0] - nx; this.s.neckY = q[1] - y;
+  }
+
+  _physics(t, first) {
+    const B = this.body, q = [0, 0];
+    const run = (s, v) => { if (first) { s.x = v; s.v = 0; } else s.step(v); };
+    run(B.yaw, t.yaw); run(B.pitch, t.pitch); run(B.roll, t.roll * 0.17 + t.yaw * 1.1);
+    run(this.bangs.x, t.yaw); run(this.bangs.r, t.roll);
+    this._setState(t);
+    for (const [k, c] of Object.entries(this.chains)) {
+      const L = c.len / (NODES - 1);
+      this._head(c.cx, c.y0, 1, q);
+      let x = c.root = q[0] - c.cx;
+      let ang = -Math.sin((t.roll + t.yaw * 1.6) * RAD) * L;
+      const air = this.F.w * 0.004 * (Math.sin(this.time * 1.13 + c.cx) + Math.sin(this.time * 0.71 + c.cx * 2));
+      c.d.forEach((s, i) => {
+        ang *= 0.5;                            // gravity: the further down, the more upright
+        this._body(c.cx, c.y0 + L * (i + 1), q);
+        const rest = c.back ? 0.1 : 0.16;      // it also lies on the body a little
+        run(s, (x + ang) * (1 - rest) + (q[0] - c.cx) * rest + air * (i + 1) / NODES);
+        x = s.x;
+      });
+    }
+  }
 
   update(p, dt) {
+    const t = this._pose(p), first = !this.p;
+    if (first) this.last = t;
     this.p = p;
-    // side hair spring
-    const tgt = p.roll + p.yaw * 3;
-    this.hairV += (tgt - this.hair) * 0.08 * dt * 60;
-    this.hairV *= Math.pow(0.82, dt * 60);
-    this.hair += this.hairV * dt * 60;
-  }
-
-  _draw(part, dx = 0, dy = 0) {
-    if (part && part.img) this.g.drawImage(part.img, part.x + dx, part.y + dy);
-  }
-
-  _eye(eye, amount, dx, dy) {
-    if (!eye || !eye.frames || !eye.frames.length) return;
-    const fr = eye.frames, n = fr.length;
-    if (n === 2 && amount > 0.2 && amount < 0.8) {
-      // only open + closed exist: squash the open eye toward its lower part
-      const f = fr[0], h = f.img.height, s = 1 - amount * 0.85, ay = f.y + h * 0.6;
-      this.g.save();
-      this.g.translate(0, ay + dy); this.g.scale(1, s); this.g.translate(0, -(ay + dy));
-      this._draw(f, dx, dy);
-      this.g.restore();
-      return;
+    this._hang();
+    this.acc += Math.min(dt, 0.25);
+    const n = Math.floor(this.acc / STEP + 1e-6), o = this.last, m = {};
+    this.acc = Math.max(0, this.acc - n * STEP);
+    if (first) this._physics(t, true);
+    for (let i = 1; i <= n; i++) {             // the input is spread over the steps, so 20 fps and 144 fps swing alike
+      for (const k in t) m[k] = o[k] + (t[k] - o[k]) * i / n;
+      this.time += STEP;
+      this._physics(m, false);
     }
-    const i = Math.max(0, Math.min(n - 1, Math.round(amount * (n - 1))));
-    this._draw(fr[i], dx, dy);
+    if (n) this.last = t;
+
+    // expressions fade in and out
+    for (const k of ['happy', 'smug', 'surprised', 'annoyed', 'sweat', 'sparkle', 'sleepy']) {
+      const w = p.ex ? p.ex[k] || 0 : null, c = this.w[k] || 0;
+      this.w[k] = w != null ? w : c + ((p.expr === k ? 1 : 0) - c) * (1 - Math.exp(-dt / 0.09));
+    }
+    this._updateMouth(p, dt);
   }
 
-  _mouth(key) {
+  _updateMouth(p, dt) {
+    const M = this.m, e = p.expr, v = clamp(p.mouth * this.rig.tune.mouth, 0, 1);
+    // level with hysteresis, so it does not flicker between two shapes
+    const T = [0.1, 0.38, 0.7], Y = 0.045;
+    while (M.lv < 3 && v > T[M.lv] + Y) M.lv++;
+    while (M.lv > 0 && v < T[M.lv - 1] - Y) M.lv--;
+    let key;
+    if (M.lv > 0) {
+      key = ['', 'half', 'open', 'wide'][M.lv];
+      if (p.shape === 'o' || e === 'surprised') key = 'o';
+      if (e === 'happy' && M.lv >= 2) key = 'laugh';
+    } else key = { smug: 'smile', annoyed: 'frown', surprised: 'o', happy: 'smile' }[e] || 'closed';
+    const part = this._mouthPart(key);
+    M.hold -= dt;
+    if (!M.cur) M.cur = part;
+    else if (part && part !== M.cur && M.mix >= 1 && M.hold <= 0) {
+      M.prev = M.cur; M.cur = part; M.mix = 0; M.hold = 0.075;
+    }
+    M.mix = Math.min(1, M.mix + dt / 0.055);
+    // between the shapes the opening itself keeps moving
+    const mid = [0, 0.25, 0.54, 0.85][M.lv];
+    const sy = M.lv ? clamp(1 + (v - mid) * 1.1, 0.78, 1.18) : e === 'surprised' ? 0.8 : 1;
+    M.sy += (sy - M.sy) * (1 - Math.exp(-dt / 0.03));
+  }
+
+  _mouthPart(key) {
     const M = this.rig.parts.mouth || {};
     for (const k of MOUTH_FALLBACK[key] || [key]) if (M[k] && M[k].img) return M[k];
     return null;
   }
 
-  render() {
-    const g = this.g, p = this.p, P = this.rig.parts, R = this.rig.pivot;
-    if (!p) return;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, this.width, this.height);
-    const k = this.width / 760;                 // offsets were tuned for a 760px wide bust
-    const yaw = p.yaw * k, pit = p.pitch * k, br = p.breath;
-    const [nx, ny] = R.neck;
-    const head = () => { g.translate(nx, ny + br * 0.8 * k); g.rotate(p.roll * Math.PI / 180); g.translate(-nx, -ny); };
-
-    g.save(); head(); this._draw(P.backHair, -yaw * 5, -pit * 2); g.restore();
-    g.save(); g.translate(yaw * 1.5, br * 0.5 * k); this._draw(P.body); g.restore();
-
-    g.save(); head();
-    this._draw(P.face, yaw * 7, pit * 4);
-    this._eye(P.eyeL, p.eyeL, yaw * 11, pit * 6);
-    this._eye(P.eyeR, p.eyeR, yaw * 11, pit * 6);
-    if (P.eyes) this._eye(P.eyes, Math.max(p.eyeL, p.eyeR), yaw * 11, pit * 6);
-
-    // mouth
-    let key;
-    const e = p.expr, m = p.mouth;
-    if (m > 0.12) {
-      key = m > 0.72 ? 'wide' : m > 0.4 ? 'open' : 'half';
-      if (p.shape === 'o' || e === 'surprised') key = 'o';
-      if (e === 'happy') key = m > 0.4 ? 'laugh' : 'smile';
-    } else key = { smug: 'smile', annoyed: 'frown', surprised: 'o', happy: 'smile' }[e] || 'closed';
-    const mp = this._mouth(key);
-    if (mp) this._draw(mp, yaw * 10, pit * 5);
-
-    const fx = P.fx || {};
-    if (p.blush > 0 && fx.blush) { g.globalAlpha = p.blush; this._draw(fx.blush, yaw * 9, pit * 5); g.globalAlpha = 1; }
-    for (const [part, side] of [[P.sideHairL, -1], [P.sideHairR, 1]]) {
-      if (!part) continue;
-      g.save();
-      const cx = part.x + part.img.width / 2, cy = R.sideHairY;
-      g.translate(cx + yaw * 8, cy + pit * 3);
-      g.rotate((this.hair - p.roll) * 0.9 * Math.PI / 180);
-      g.translate(-cx, -cy);
-      this._draw(part);
-      g.restore();
-    }
-    this._draw(P.frontHair, yaw * 13, pit * 7);
-    if (e === 'sweat') this._draw(fx.sweat, yaw * 12, pit * 6);
-    if (e === 'annoyed') this._draw(fx.anger, yaw * 12, pit * 6);
-    if (e === 'sparkle' || e === 'smug') this._draw(fx.sparkle, yaw * 12, pit * 6);
-    g.restore();
+  // ---------- drawing ----------
+  _part(a, f, o = {}) {
+    if (!a || !a.img) return;
+    const box = o.box || boxOf([a]);
+    const alpha = o.alpha == null ? 1 : o.alpha;
+    if (alpha <= 0.003) return;
+    if (this.mesh.ok) { this.mesh.draw(box, o.nx || 10, o.ny || 10, a, o.b, o.mix || 0, alpha, f); return; }
+    // no WebGL: the head moves and tilts as one flat piece, the body stands still
+    const g = this.g, k = this.scale, w = a.w || a.img.width, h = a.h || a.img.height, S = this.s, B = this.rig.ball, q = [0, 0];
+    const t = o.body ? 0 : (S.roll + S.yaw * 1.6) * RAD, c = Math.cos(t) * k, s = Math.sin(t) * k, X = a.x + w / 2 - B.cx, Y = a.y + h / 2 - B.cy;
+    if (o.body) { q[0] = B.cx; q[1] = B.cy; } else this._head(B.cx, B.cy, 0.35, q);
+    g.setTransform(c, s, -s, c, (q[0] - this.view.x) * k + X * c - Y * s, (q[1] - this.view.y) * k + X * s + Y * c);
+    g.globalAlpha = alpha; g.drawImage((o.mix > 0.5 && o.b ? o.b : a).img, -w / 2, -h / 2, w, h);
+    g.globalAlpha = 1;
   }
 
-  dispose() {}
+  _hair(k, depth) {
+    const c = this.chains[k], F = this.F, hang = this.rig.tune.hair, nd = [c.root, ...c.d.map(s => s.x)];
+    // hair 0 = stays in line with the head, 1 = hangs and swings, more = swings wider
+    const N = NODES - 1, stiff = -Math.sin((this.s.roll + this.s.yaw * 1.6) * RAD) * c.len / N;
+    for (let i = 1; i <= N; i++) { const st = c.root + stiff * i; nd[i] = st + (nd[i] - st) * hang; }
+    const at = i => nd[clamp(i, 0, N)];
+    // slope at the root = the direction the head gives it, so there is no kink
+    const slope = i => (i <= 0 ? stiff : i >= N ? at(N) - at(N - 1) : (at(i + 1) - at(i - 1)) / 2);
+    this._part(this.rig.parts[k], (x, y, q) => {
+      const yy = Math.min(y, c.y0);
+      this._head(x, yy, depth, q);
+      // the back goes the other way, but its outline stays with the side hair (no step between them)
+      if (c.back) q[0] -= F.w * this.s.yaw * 0.06 * smooth(F.y - F.h * 0.08, F.y + F.h * 0.62, yy) * (1 - smooth(0.6, 1.15, Math.abs(x - F.cx) / (F.w * 0.5)));
+      if (y <= c.y0) return;
+      const s = clamp((y - c.y0) / c.len, 0, 1) * N, i = Math.min(N - 1, Math.floor(s)), t = s - i, t2 = t * t, t3 = t2 * t;
+      const d = (2 * t3 - 3 * t2 + 1) * at(i) + (t3 - 2 * t2 + t) * slope(i) + (3 * t2 - 2 * t3) * at(i + 1) + (t3 - t2) * slope(i + 1);
+      q[0] += d - nd[0];
+      q[1] += (y - c.y0) - Math.abs(d - nd[0]) * 0.08;
+    }, { nx: 8, ny: 28 });
+  }
+
+  // a facial part on the head surface: moved by (dx, dy), scaled by sy (and turned by rot) around (ax, ay)
+  _feature(depth, o = {}) {
+    const { dx = 0, dy = 0, sx = 1, sy = 1, rot = 0, ax = 0, ay = 0 } = o, c = Math.cos(rot), s = Math.sin(rot);
+    return (x, y, q) => {
+      const X = (x - ax) * sx, Y = (y - ay) * sy;
+      this._head(ax + X * c - Y * s + dx, ay + X * s + Y * c + dy, depth, q);
+    };
+  }
+
+  _eye(k, amount) {
+    const eye = this.rig.parts[k];
+    if (!eye || !eye.frames || !eye.frames.length) return;
+    const fr = eye.frames, n = fr.length, p = this.p, w = this.w, F = this.F, b = boxOf(fr);
+    const E = this.rig.tune.eyeDepth, depth = 0.98 + 0.05 * E;
+    const o = { dx: (p.eyeX || 0) * F.w * 0.011 * E, dy: (p.eyeY || 0) * F.w * 0.007 * E, ax: (b[0] + b[2]) / 2, ay: b[1] + (b[3] - b[1]) * 0.6 };
+    amount = clamp(amount, 0, 1);
+    if (n === 2) {
+      // only open + closed exist: press the open eye onto the closed line, then swap
+      const line = fr[1].y + fr[1].img.height * 0.6, m = smooth(0.72, 0.92, amount);
+      const press = this._feature(depth, { ...o, ay: line, sy: 1 - 0.86 * smooth(0, 0.9, amount) + 0.05 * w.surprised });
+      if (m < 1) this._part(fr[0], press, { alpha: m > 0.5 ? 2 - 2 * m : 1 });
+      if (m > 0) this._part(fr[1], this._feature(depth, { ...o, ay: line }), { alpha: Math.min(1, m * 2) });
+      return;
+    }
+    const s = amount * (n - 1), i = Math.min(n - 1, Math.floor(s + 1e-6)), t = s - i;
+    this._part(fr[i], this._feature(depth, { ...o, sy: 1 + 0.05 * w.surprised * (1 - amount) }), { box: b, b: fr[i + 1], mix: i + 1 < n ? clamp(t, 0, 1) : 0 });
+  }
+
+  _brow(k, side) {
+    const a = this.rig.parts[k];
+    if (!a || !a.img) return;
+    const w = this.w, F = this.F, p = this.p;
+    const K = this.rig.tune.brow, closed = side < 0 ? p.eyeL : p.eyeR;
+    const up = w.surprised * 0.05 + w.sparkle * 0.022 + w.happy * 0.018 + w.sweat * 0.012 + w.smug * (side < 0 ? 0.026 : -0.004)
+      - w.annoyed * 0.03 - w.sleepy * 0.012 + Math.min(1, p.mouth) * 0.014 - closed * 0.013;
+    // + = inner end down (annoyed), - = inner end up (troubled)
+    const tilt = w.annoyed * 11 - w.sweat * 9 - w.surprised * 3 - w.sleepy * 4;
+    this._part(a, this._feature(1.03, { dy: -up * F.w * K, rot: -side * tilt * K * RAD, ax: a.x + a.img.width / 2, ay: a.y + a.img.height / 2 }), { nx: 8, ny: 4 });
+  }
+
+  render() {
+    const p = this.p, P = this.rig && this.rig.parts;
+    if (!p || !P) return;
+    if (this.mesh.ok) { if (this.mesh.lost) return; this.mesh.begin(this.view, this.scale); }
+    else { this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height); }
+    this._setState(this.last);
+    const S = this.s, F = this.F, w = this.w, fx = P.fx || {};
+    const head = (d, o) => this._feature(d, o);
+
+    if (P.backHair) this._hair('backHair', 1);
+    if (P.neck) this._part(P.neck, (x, y, q) => this._neck(x, y, q), { body: true, nx: 6, ny: 12 });
+    if (P.body) this._part(P.body, (x, y, q) => this._neck(x, y, q), { body: true, nx: 18, ny: 24 });
+    this._part(P.face, head(1), { nx: 18, ny: 18 });
+    this._part(fx.blush, head(1), { alpha: p.blush });
+
+    // mouth, with a quick mix when the shape changes
+    const M = this.m;
+    if (M.cur) {
+      // both shapes are stretched to one box that grows from the old size to the new one: a morph, not a double image
+      const c = M.cur, pr = M.mix < 1 && M.prev ? M.prev : c, t = smooth(0, 1, M.mix), mid = (a, b) => a + (b - a) * t;
+      const r = { x: mid(pr.x, c.x), y: mid(pr.y, c.y), w: mid(pr.img.width, c.img.width), h: mid(pr.img.height, c.img.height) };
+      const o = { box: [r.x - 1, r.y - 1, r.x + r.w + 1, r.y + r.h + 1], nx: 8, ny: 6 };
+      if (pr !== c) { o.b = { ...r, img: c.img }; o.mix = t; }
+      this._part({ ...r, img: pr.img }, head(1.05, { sy: M.sy, ax: r.x + r.w / 2, ay: r.y + r.h * 0.3 }), o);
+    }
+    if (P.eyes) this._eye('eyes', Math.max(p.eyeL, p.eyeR));
+    this._eye('eyeL', p.eyeL); this._eye('eyeR', p.eyeR);
+    this._brow('browL', -1); this._brow('browR', 1);
+
+    if (P.sideHairL) this._hair('sideHairL', 1);
+    if (P.sideHairR) this._hair('sideHairR', 1);
+    if (P.frontHair) {
+      const f = P.frontHair, h = f.img.height;
+      const lag = clamp((this.bangs.x.x - S.yaw) * 0.05 - (this.bangs.r.x - S.roll) * 0.0025 - S.roll * 0.0006, -0.035, 0.035) * F.w * this.rig.tune.bangs;
+      this._part(f, (x, y, q) => { this._head(x, y, 1.1, q); const s = clamp((y - f.y) / h, 0, 1); q[0] += lag * s * s; }, { nx: 14, ny: 12 });
+    }
+    const pop = (a, v) => { if (a && a.img) this._part(a, head(1, { sx: 0.75 + 0.25 * v, sy: 0.75 + 0.25 * v, ax: a.x + a.img.width / 2, ay: a.y + a.img.height / 2 }), { alpha: v }); };
+    pop(fx.sweat, w.sweat); pop(fx.anger, w.annoyed); pop(fx.sparkle, Math.max(w.sparkle, w.smug));
+  }
+
+  dispose() { this.mesh.dispose(); this.rig = null; }
 }
 
 // ---------- loading a rig package (rig.json + images) ----------

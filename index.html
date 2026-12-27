@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,118 +9,170 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="theme-color" content="#0c1230">
+<meta name="theme-color" content="#ffffff">
 </head>
-<body>
+<body data-mode="studio">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3v8l-6-3"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+</defs></svg>
 <header class="top">
   <div class="logo">V<b>うごけ</b></div>
-  <div class="model-name" id="model-name">モデル: 読み込み中…</div>
-  <label class="btn small" for="f-model" title="PSD / zip / Live2Dのファイル">モデルを開く</label>
-  <input type="file" id="f-model" multiple hidden accept=".psd,.zip,.json,.png,.moc3,.motion3.json,.exp3.json,.physics3.json">
-  <label class="btn small" for="f-folder" title="Live2Dのフォルダや、PNGパーツのフォルダ">フォルダを開く</label>
-  <input type="file" id="f-folder" webkitdirectory multiple hidden>
-  <button class="btn small" id="b-default">コユキに戻す</button>
-  <button class="btn small" id="b-clean" title="撮影画面だけを表示(F)">撮影画面だけ <kbd>F</kbd></button>
+  <span class="ver" id="ver" title="この版の更新時刻">12/27 15:09 版</span>
+  <div class="mode" role="group" aria-label="画面の切り替え">
+    <button id="m-studio" aria-pressed="true">撮影</button>
+    <button id="m-rig" aria-pressed="false">モデル調整</button>
+  </div>
+  <div class="model-name" id="model-name">読み込み中…</div>
+  <label class="btn small" for="f-model" title="PSD / zip / Live2Dのファイル"><svg class="i"><use href="#i-open"/></svg>モデルを開く</label>
+  <input type="file" id="f-model" multiple hidden accept=".psd,.zip,.json,.png,.moc3">
 </header>
 
 <main class="app">
-  <section class="stage-wrap" id="stage">
-    <canvas id="out" width="1920" height="1080" aria-label="撮影画面"></canvas>
-    <video id="cam" playsinline muted></video>
-    <div class="badge" id="badge">● 録画中 <span id="rec-time">0:00</span></div>
-    <div class="status" id="status">読み込み中…</div>
-    <div class="hint" id="hint">ドラッグで移動・ホイールで拡大</div>
-    <div class="drop">ここにモデルのファイルを落とす</div>
-  </section>
+  <div class="left">
+    <section class="stage-wrap" id="stage">
+      <canvas id="out" width="1920" height="1080" aria-label="撮影画面"></canvas>
+      <svg id="handles" aria-hidden="true"></svg>
+      <video id="cam" playsinline muted></video>
+      <div class="badge" id="badge">録画中 <span id="rec-time">0:00</span></div>
+      <div class="status" id="status" role="status">読み込み中…</div>
+      <div class="hint" id="hint">ドラッグで移動・ホイールで拡大</div>
+      <div class="drop">ここにモデルのファイルを落とす</div>
+    </section>
+    <div class="dock">
+      <button class="btn main" id="b-cam">カメラで動かす</button>
+      <div class="ex" id="ex" role="group" aria-label="表情"></div>
+      <button class="btn rec" id="b-rec">録画開始</button>
+    </div>
+  </div>
 
-  <aside>
-    <div class="box">
-      <h2>1. 動かす <small><kbd>R</kbd> 正面をリセット</small></h2>
-      <div class="row">
-        <button class="btn main" id="b-cam">カメラで動かす</button>
-        <button class="btn" id="b-idle">カメラなし</button>
-      </div>
-      <div class="row" style="margin-top:8px"><button class="btn small" id="b-calib">正面をリセット</button><button class="btn small" id="b-pos">位置をリセット</button></div>
-      <p class="note">顔の向き・まばたき・口の開きを読み取ります。カメラの映像はこのパソコンの中だけで処理され、どこにも送られません。</p>
+  <aside id="studio">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-move" aria-selected="true" aria-controls="p-move">動き</button>
+      <button role="tab" id="t-rec" aria-selected="false" aria-controls="p-rec">録画</button>
+      <button role="tab" id="t-model" aria-selected="false" aria-controls="p-model">モデル</button>
     </div>
 
-    <div class="box">
-      <h2>2. 表情 <small><kbd>1</kbd>〜<kbd>8</kbd> / <kbd>B</kbd></small></h2>
-      <div class="grid4" id="ex"></div>
-      <label class="chk"><input type="checkbox" id="c-blush"> 頬を赤く</label>
-      <div id="model-ex-wrap" style="display:none">
-        <label class="l">モデルの表情</label>
+    <div class="pane" id="p-move" role="tabpanel" aria-labelledby="t-move">
+      <div class="sec">
+        <h2>動かし方</h2>
+        <div class="row eq">
+          <button class="btn small" id="b-idle">カメラなし</button>
+          <button class="btn small" id="b-calib">正面を合わせる</button>
+          <button class="btn small" id="b-pos">位置を戻す</button>
+        </div>
+        <p class="note">カメラの映像はこのパソコンの中だけで処理され、どこにも送られません。</p>
+      </div>
+      <div class="sec">
+        <h2>口の動き</h2>
+        <select id="s-mouth" aria-label="口の動かし方">
+          <option value="cam">カメラ(自分の口の開き)</option>
+          <option value="audio">音声ファイル(ナレーション)</option>
+          <option value="mic">マイク(自分の声)</option>
+        </select>
+        <div id="audio-ui" style="display:none">
+          <label class="l" for="f-audio">音声ファイル</label>
+          <input type="file" id="f-audio" accept="audio/*">
+          <label class="chk"><input type="checkbox" id="c-sync" checked> 録画開始と同時に再生</label>
+          <button class="btn small wide" id="b-play" disabled>▶ 再生</button>
+        </div>
+        <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+      </div>
+      <div class="sec">
+        <h2>感度</h2>
+        <label class="l" for="r-gain">動きの大きさ <span id="v-gain"></span></label>
+        <input type="range" id="r-gain" min="30" max="200" value="100">
+        <label class="l" for="r-smooth">なめらかさ <span id="v-smooth"></span></label>
+        <input type="range" id="r-smooth" min="1" max="10" value="5">
+        <label class="l" for="r-eye">まぶた <span id="v-eye"></span></label>
+        <input type="range" id="r-eye" min="1" max="10" value="5">
+        <label class="l" for="r-mouth">口 <span id="v-mouth"></span></label>
+        <input type="range" id="r-mouth" min="1" max="10" value="5">
+      </div>
+      <div class="sec">
+        <label class="chk"><input type="checkbox" id="c-blush"> 頬を赤く</label>
+        <label class="chk"><input type="checkbox" id="c-mirror" checked> 鏡のように動かす</label>
+        <label class="chk"><input type="checkbox" id="c-roll"> 首のかたむきを反対にする</label>
+        <label class="chk"><input type="checkbox" id="c-autoblink"> 自動まばたきも足す</label>
+        <label class="chk"><input type="checkbox" id="c-breath" checked> 呼吸</label>
+        <label class="chk"><input type="checkbox" id="c-camview"> カメラ映像を小さく表示</label>
+      </div>
+      <div class="sec">
+        <h2>キー操作</h2>
+        <p class="note" style="margin:0"><kbd>1</kbd>〜<kbd>8</kbd> 表情 <kbd>B</kbd> 頬 <kbd>R</kbd> 正面 <kbd>Space</kbd> 録画 <kbd>F</kbd> 撮影画面だけ</p>
+      </div>
+    </div>
+
+    <div class="pane" id="p-rec" role="tabpanel" aria-labelledby="t-rec" hidden>
+      <div class="sec" id="rec-result" hidden>
+        <h2>録画した動画</h2>
+        <video id="pv" controls playsinline></video>
+        <button class="btn main wide" id="b-save" style="display:none;margin-top:10px">動画を保存</button>
+      </div>
+      <div class="sec">
+        <h2>背景</h2>
+        <div class="sws" id="sws">
+          <button class="sw" data-v="green"><i style="background:#00b140"></i>緑</button>
+          <button class="sw" data-v="blue"><i style="background:#0047bb"></i>青</button>
+          <button class="sw" data-v="magenta"><i style="background:#f0f"></i>桃</button>
+          <button class="sw" data-v="alpha"><i style="background:repeating-conic-gradient(#d5dae3 0 25%,#fff 0 50%) 0 0/14px 14px"></i>透明</button>
+          <button class="sw" data-v="image"><i style="background:linear-gradient(#bfe3ff 55%,#8fbf7f 55%)"></i>画像</button>
+        </div>
+        <select id="s-bg" hidden>
+          <option value="green">緑</option><option value="blue">青</option><option value="magenta">桃</option>
+          <option value="alpha">透明</option><option value="image">画像</option>
+        </select>
+        <input type="file" id="f-bg" accept="image/*" aria-label="背景の画像" style="display:none;margin-top:12px">
+        <p class="note">編集ソフトで重ねるなら緑がおすすめです。透明は WebM で保存されます。</p>
+      </div>
+      <div class="sec">
+        <h2>画面の大きさ</h2>
+        <select id="s-size" aria-label="画面の大きさ">
+          <option value="1920x1080">横長 1920×1080</option>
+          <option value="1080x1920">縦長 1080×1920(ショート)</option>
+          <option value="1080x1080">正方形 1080×1080</option>
+          <option value="1280x720">横長 1280×720(軽い)</option>
+        </select>
+      </div>
+      <div class="sec">
+        <button class="btn small wide" id="b-clean">撮影画面だけにする(F)</button>
+        <p class="note">OBS などで画面ごと取り込むときに使います。Esc で戻ります。</p>
+      </div>
+    </div>
+
+    <div class="pane" id="p-model" role="tabpanel" aria-labelledby="t-model" hidden>
+      <div class="sec">
+        <h2>開く</h2>
+        <div class="row eq">
+          <label class="btn small" for="f-model">ファイル</label>
+          <label class="btn small" for="f-folder">フォルダ</label>
+          <button class="btn small" id="b-default">コユキ</button>
+        </div>
+        <input type="file" id="f-folder" webkitdirectory multiple hidden>
+      </div>
+      <div class="sec" id="model-ex-wrap" style="display:none">
+        <h2>モデルの表情</h2>
         <div class="row" id="model-ex"></div>
       </div>
-    </div>
-
-    <div class="box">
-      <h2>3. 口の動かし方</h2>
-      <select id="s-mouth">
-        <option value="cam">カメラ(自分の口の開き)</option>
-        <option value="audio">音声ファイル(ナレーション)</option>
-        <option value="mic">マイク(自分の声)</option>
-      </select>
-      <div id="audio-ui" style="display:none">
-        <label class="l" for="f-audio">音声ファイル</label>
-        <input type="file" id="f-audio" accept="audio/*">
-        <div class="row" style="margin-top:8px"><button class="btn small" id="b-play" disabled>▶ 再生</button></div>
-        <label class="chk"><input type="checkbox" id="c-sync" checked> 録画開始と同時に再生する</label>
+      <div class="sec">
+        <h2>使える形式</h2>
+        <ul class="formats">
+          <li><b>PSD</b>パーツ分けしたPSD。骨組みは自動で入ります</li>
+          <li><b>PNGパーツ</b>rig.json の入ったフォルダかzip</li>
+          <li><b>Live2D</b>.model3.json の入ったフォルダかzip</li>
+        </ul>
       </div>
-      <div class="meter" aria-hidden="true"><i id="meter"></i></div>
-    </div>
-
-    <div class="box">
-      <h2>4. 録画 <small><kbd>Space</kbd> 開始/停止</small></h2>
-      <label class="l" for="s-size">画面の大きさ</label>
-      <select id="s-size">
-        <option value="1920x1080">横長 1920×1080(動画に重ねる)</option>
-        <option value="1080x1920">縦長 1080×1920(ショート)</option>
-        <option value="1080x1080">正方形 1080×1080</option>
-        <option value="1280x720">横長 1280×720(軽い)</option>
-      </select>
-      <label class="l" for="s-bg">背景</label>
-      <select id="s-bg">
-        <option value="green">グリーンバック(おすすめ)</option>
-        <option value="blue">ブルーバック</option>
-        <option value="magenta">マゼンタ</option>
-        <option value="alpha">透明(WebM・対応ソフトのみ)</option>
-        <option value="image">画像(重なり具合の確認用)</option>
-      </select>
-      <input type="file" id="f-bg" accept="image/*" style="display:none;margin-top:8px">
-      <div class="row" style="margin-top:10px"><button class="btn rec" id="b-rec">● 録画開始</button></div>
-      <video id="pv" controls playsinline></video>
-      <div class="row" style="margin-top:8px"><button class="btn" id="b-save" style="display:none;flex:1">動画を保存</button></div>
-    </div>
-
-    <div class="box">
-      <h2>調整</h2>
-      <label class="l">動きの大きさ <span id="v-gain"></span></label>
-      <input type="range" id="r-gain" min="30" max="200" value="100">
-      <label class="l">なめらかさ <span id="v-smooth"></span></label>
-      <input type="range" id="r-smooth" min="1" max="10" value="5">
-      <label class="l">まぶたの感度 <span id="v-eye"></span></label>
-      <input type="range" id="r-eye" min="1" max="10" value="5">
-      <label class="l">口の感度 <span id="v-mouth"></span></label>
-      <input type="range" id="r-mouth" min="1" max="10" value="5">
-      <label class="chk"><input type="checkbox" id="c-mirror" checked> 鏡のように動かす</label>
-      <label class="chk"><input type="checkbox" id="c-roll"> 首のかたむきを反対にする</label>
-      <label class="chk"><input type="checkbox" id="c-autoblink"> 自動まばたきも足す</label>
-      <label class="chk"><input type="checkbox" id="c-breath" checked> 呼吸の動き</label>
-      <label class="chk"><input type="checkbox" id="c-camview"> カメラ映像を小さく表示</label>
-    </div>
-
-    <div class="box">
-      <h2>使えるモデル</h2>
-      <div class="formats">
-        <span><b>Live2D</b>.model3.json の入ったフォルダかzip</span>
-        <span><b>PSD</b>パーツ分けしたPSD(自動で割り当て)</span>
-        <span><b>PNGパーツ</b>rig.json の入ったフォルダかzip</span>
+      <div class="sec">
+        <h2>Live2Dモデルを開く場合</h2>
+        <p class="note" id="l2d-note" style="margin-top:0">Live2D公式の「Cubism Core」が1回だけ必要です。</p>
+        <label class="btn small wide" for="f-core" style="margin-top:10px">Cubism Core を入れる</label>
+        <input type="file" id="f-core" hidden accept=".js">
       </div>
-      <p class="note" id="l2d-note">Live2D を使うには、Live2D公式の「Cubism Core」が1回だけ必要です。</p>
-      <div class="row" style="margin-top:6px"><label class="btn small" for="f-core">Cubism Core を入れる</label><input type="file" id="f-core" hidden accept=".js"></div>
-      <div class="row" style="margin-top:8px"><button class="btn small" id="b-export" disabled>今のPNG/PSDモデルをzipで保存</button></div>
     </div>
+  </aside>
+
+  <aside id="rig" hidden>
+    <div class="pane" id="rig-pane"></div>
   </aside>
 </main>
 
@@ -133,7 +185,7 @@
     <div class="dlg-main"><table class="map"><tbody id="map-body"></tbody></table></div>
     <div class="dlg-foot">
       <button class="btn" id="b-map-cancel">やめる</button>
-      <button class="btn main" id="b-map-ok" style="flex:0 0 auto">この割り当てで使う</button>
+      <button class="btn main" id="b-map-ok">この割り当てで使う</button>
     </div>
   </div>
 </div>

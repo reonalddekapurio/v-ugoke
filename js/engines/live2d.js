@@ -64,13 +64,13 @@ export class Live2DEngine {
     set('ParamAngleZ', -p.roll);
     set('ParamBodyAngleX', p.yaw * 10);
     set('ParamBodyAngleZ', -p.roll * 0.3);
-    set('ParamEyeBallX', p.yaw * 0.4);
+    set('ParamEyeBallX', p.eyeX || 0); set('ParamEyeBallY', -(p.eyeY || 0));
     set('ParamEyeLOpen', 1 - p.eyeR);              // Live2D "L" = the model's left = screen right
     set('ParamEyeROpen', 1 - p.eyeL);
-    const smile = p.expr === 'happy' ? 1 : 0;
+    const w = p.ex || {}, smile = w.happy || 0;
     set('ParamEyeLSmile', smile); set('ParamEyeRSmile', smile);
     set('ParamMouthOpenY', p.mouth);
-    set('ParamMouthForm', p.expr === 'annoyed' ? -1 : Math.min(1, p.smile * 2 + smile));
+    set('ParamMouthForm', Math.max(-1, Math.min(1, p.smile * 2 + smile) - 2 * (w.annoyed || 0)));
     set('ParamBreath', (p.breath + 1) / 2);
     set('ParamCheek', p.blush);
   }

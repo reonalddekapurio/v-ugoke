@@ -5,6 +5,13 @@ import os, hashlib, json
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIRS = {'.git', 'tools', 'docs', '.github', '.claude'}
 SKIP_FILES = {'sw.js', '.gitignore', '.nojekyll', 'README.md', 'CLAUDE.md', 'LICENSE', 'start-mac.command', 'start-windows.bat'}
+# write the update time into the header, so everyone can see which version is open
+import re, datetime
+IDX = os.path.join(ROOT, 'index.html')
+now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+html = open(IDX, encoding='utf-8').read()
+html = re.sub(r'(<span class="ver" id="ver"[^>]*>)[^<]*', lambda m: m[1] + f'{now.month}/{now.day} {now:%H:%M} 版', html)
+open(IDX, 'w', encoding='utf-8').write(html)
 files, h = [], hashlib.sha1()
 for d, dirs, fs in os.walk(ROOT):
     dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
