@@ -1,6 +1,9 @@
 // セリフから声を作る: type lines, choose a voice, hear them, hand the whole thing to the lip sync.
+import { resample, shape } from './shape.js';
 const $ = id => document.getElementById(id), RATE = 24000, KEY = 'vugoke:script';
-export const VOICES = [['af_heart', '自然・落ち着き(おすすめ)'], ['af_bella', '明るめ'], ['af_aoede', 'やわらかめ'], ['af_sarah', 'はっきり'], ['af_sky', '軽め'], ['af_nicole', 'ささやき声'], ['bf_emma', 'イギリス英語・上品'], ['bf_isabella', 'イギリス英語・落ち着き'], ['am_michael', '男性・落ち着き'], ['am_puck', '男性・明るめ']];
+// the first two are blends of Kokoro voices, made younger by shape.js
+export const VOICES = [['cute_soft', 'かわいい・ふんわり'], ['cute_clear', 'かわいい・英語が自然'], ['af_heart', '自然・落ち着き(おすすめ)'], ['af_bella', '明るめ'], ['af_aoede', 'やわらかめ'], ['af_sarah', 'はっきり'], ['af_sky', '軽め'], ['af_nicole', 'ささやき声'], ['bf_emma', 'イギリス英語・上品'], ['bf_isabella', 'イギリス英語・落ち着き'], ['am_michael', '男性・落ち着き'], ['am_puck', '男性・明るめ']];
+const SHAPE = { cute_soft: { form: 1.1, semi: 3, range: 1.2 }, cute_clear: { form: 1.12, semi: 4.5, range: 1.3 } };
 
 // ---------- the engine: in a worker, or on the page where workers are not allowed ----------
 let worker = null, local = null, seq = 0; const wait = new Map();
@@ -26,12 +29,6 @@ async function ask(q, say = () => {}) {
 }
 
 // ---------- sound helpers ----------
-function pitch(x, semi) {                                     // played faster = higher; the voice was spoken that much slower
-  if (!semi) return x;
-  const r = 2 ** (semi / 12), n = Math.floor(x.length / r), y = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const p = i * r, k = Math.floor(p), t = p - k, a = x[k - 1] || 0, b = x[k] || 0, c = x[k + 1] || 0, d = x[k + 2] || 0; y[i] = 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); }
-  return y;
-}
 function tidy(x) {                                            // cut the silence, same loudness for every line, soft ends
   let a = 0, b = x.length - 1; while (a < b && Math.abs(x[a]) < 0.006) a++; while (b > a && Math.abs(x[b]) < 0.006) b--;
   a = Math.max(0, a - RATE * 0.03 | 0); b = Math.min(x.length, b + RATE * 0.07 | 0); const y = x.slice(a, b);
@@ -128,8 +125,9 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
   async function speak(l) {
     const k = keyOf(l); if (made.has(k)) return made.get(k);
     if (/[぀-ヿ一-鿿]/.test(l.t)) throw new Error('この声は英語だけに対応しています。日本語の行を英語にしてください');
-    const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed / 2 ** (D.pitch / 12), words: words() }, progress);
-    const x = tidy(pitch(r.audio, D.pitch)); unsure.set(l.t.trim(), r.unsure); if (made.size > 200) made.delete(made.keys().next().value); made.set(k, x); return x;
+    const S = SHAPE[D.v], fast = S ? S.form : 2 ** (D.pitch / 12);   // spoken slower, then played faster
+    const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed / fast, words: words() }, progress);
+    const x = tidy(S ? shape(r.audio, S, D.pitch) : resample(r.audio, fast)); unsure.set(l.t.trim(), r.unsure); if (made.size > 200) made.delete(made.keys().next().value); made.set(k, x); return x;
   }
   function hush() { if (heard) quiet(); if (node) { node.onended = null; try { node.stop(); } catch (e) { /* already over */ } node = null; } for (const b of box.querySelectorAll('.say-play')) b.textContent = '▶'; }
   async function preview(i) {
