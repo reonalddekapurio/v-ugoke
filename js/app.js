@@ -471,6 +471,8 @@ $('b-save').addEventListener('click', async () => {
 });
 
 // ---------- keys & clean view ----------
+// a button pressed with the mouse gives the focus back, so Space means "record" again
+addEventListener('click', e => { const b = e.detail > 0 && e.target.closest('button'); if (b) b.blur(); });
 const toggleClean = () => document.body.classList.toggle('clean');
 $('b-clean').addEventListener('click', toggleClean);
 addEventListener('keydown', e => {
