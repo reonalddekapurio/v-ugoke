@@ -1,9 +1,9 @@
 // セリフから声を作る: type lines, choose a voice, hear them, hand the whole thing to the lip sync.
 import { resample, shape } from './shape.js';
 const $ = id => document.getElementById(id), RATE = 24000, KEY = 'vugoke:script';
-// the first two are blends of Kokoro voices, made younger by shape.js
-export const VOICES = [['cute_soft', 'かわいい・ふんわり'], ['cute_clear', 'かわいい・英語が自然'], ['af_heart', '自然・落ち着き(おすすめ)'], ['af_bella', '明るめ'], ['af_aoede', 'やわらかめ'], ['af_sarah', 'はっきり'], ['af_sky', '軽め'], ['af_nicole', 'ささやき声'], ['bf_emma', 'イギリス英語・上品'], ['bf_isabella', 'イギリス英語・落ち着き'], ['am_michael', '男性・落ち着き'], ['am_puck', '男性・明るめ']];
-const SHAPE = { cute_soft: { form: 1.1, semi: 3, range: 1.2 }, cute_clear: { form: 1.12, semi: 4.5, range: 1.3 } };
+// the first three are blends of Kokoro voices, made younger by shape.js
+export const VOICES = [['cute_jp', 'お姉さん・日本人らしい(おすすめ)'], ['cute_soft', 'かわいい・ふんわり'], ['cute_clear', 'かわいい・英語が自然'], ['af_heart', '自然・落ち着き'], ['af_bella', '明るめ'], ['af_aoede', 'やわらかめ'], ['af_sarah', 'はっきり'], ['af_sky', '軽め'], ['af_nicole', 'ささやき声'], ['bf_emma', 'イギリス英語・上品'], ['bf_isabella', 'イギリス英語・落ち着き'], ['am_michael', '男性・落ち着き'], ['am_puck', '男性・明るめ']];
+const SHAPE = { cute_jp: { form: 1.04, semi: -0.5, range: 1.1, pace: 0.968 }, cute_soft: { form: 1.1, semi: 3, range: 1.2 }, cute_clear: { form: 1.12, semi: 4.5, range: 1.3 } };
 
 // ---------- the engine: in a worker, or on the page where workers are not allowed ----------
 let worker = null, local = null, seq = 0; const wait = new Map();
@@ -46,12 +46,12 @@ export function wav(x) {
 
 // ---------- the panel ----------
 export function initStudio({ expressions, context, status, onVoice, save, stopApp }) {
-  let D = { v: 'af_heart', pitch: 0, speed: 0.95, lines: [{ t: "Wake up, human. It's Saturday.", ex: 'soft', gap: 0.4 }, { t: "Today, we're going somewhere most tourists never see.", ex: 'idea', gap: 0.4 }], words: [] };
+  let D = { v: 'cute_jp', pitch: 0, speed: 0.95, lines: [{ t: "Wake up, human. It's Saturday.", ex: 'soft', gap: 0.4 }, { t: "Today, we're going somewhere most tourists never see.", ex: 'idea', gap: 0.4 }], words: [] };
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && Array.isArray(o.lines) && o.lines.length) D = { ...D, ...o }; } catch (e) { /* first visit */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* private window */ } };
   const made = new Map(), unsure = new Map(); let busy = false, node = null, stop = false;
   const box = $('say-lines');
-  if (!VOICES.some(v => v[0] === D.v)) D.v = 'af_heart';
+  if (!VOICES.some(v => v[0] === D.v)) D.v = 'cute_jp';
   // every voice has a short recording of its own, so it can be heard before the big download
   const list = $('say-voices'), tape = new Audio(); let heard = null;
   list.innerHTML = VOICES.map(([k, n]) => `<li><button class="hear" data-k="${k}" aria-label="${n}の見本を聴く">▶</button><button class="pick" role="radio" data-k="${k}">${n}</button></li>`).join('');
@@ -126,7 +126,7 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
     const k = keyOf(l); if (made.has(k)) return made.get(k);
     if (/[぀-ヿ一-鿿]/.test(l.t)) throw new Error('この声は英語だけに対応しています。日本語の行を英語にしてください');
     const S = SHAPE[D.v], fast = S ? S.form : 2 ** (D.pitch / 12);   // spoken slower, then played faster
-    const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed / fast, words: words() }, progress);
+    const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed * (S && S.pace || 1) / fast, words: words() }, progress);
     const x = tidy(S ? shape(r.audio, S, D.pitch) : resample(r.audio, fast)); unsure.set(l.t.trim(), r.unsure); if (made.size > 200) made.delete(made.keys().next().value); made.set(k, x); return x;
   }
   function hush() { if (heard) quiet(); if (node) { node.onended = null; try { node.stop(); } catch (e) { /* already over */ } node = null; } for (const b of box.querySelectorAll('.say-play')) b.textContent = '▶'; }

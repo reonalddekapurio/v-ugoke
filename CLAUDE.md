@@ -16,7 +16,7 @@ js/effects.js         演出(拡大・集中線など11種)。出力キャンバ
 js/speech/studio.js   「セリフから声を作る」画面。行ごとの再生・表情・間、声の高さと速さ、読み方の辞書。口パク側へ音声と表情の位置を渡す
 js/speech/worker.js   声の本体 Kokoro-82M を ort(wasm)で動かす。重みは int8/int16 で置き、読み込み時に float32 へ戻す(原版と同じ音になる)
 js/speech/g2p.js      英語の文 → 発音記号(misaki の移植)。日本の地名とローマ字は日本語読み
-js/speech/shape.js    「かわいい」2種の仕上げ。響きを幼くし(再生速度)、高さと抑揚だけを別に変える(TD-PSOLA)。声のデータは Kokoro の声を混ぜて作ったもの(voice_cute_*.bin。soft = jf_alpha 半分 + af_bella 半分、clear = 響きは af_bella、話し方は af_bella 6 : af_heart 4)
+js/speech/shape.js    混ぜた声3種の仕上げ。響きを幼くし(再生速度)、高さと抑揚だけを別に変える(TD-PSOLA)。声のデータは Kokoro の声を混ぜて作ったもの(voice_cute_*.bin。soft = jf_alpha 半分 + af_bella 半分、jp = jf_alpha 7 : af_heart 3(ユーザーのキャラの声に決定。2026-12-28)、clear = 響きは af_bella、話し方は af_bella 6 : af_heart 4)
 js/export.js          声+背景動画+モデルを1コマずつ描いてMP4にする(WebCodecs + mp4-muxer)
 js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
 js/engines/png.js     PNGパーツリグの描画(rig.json)。PSDもこれで描く
