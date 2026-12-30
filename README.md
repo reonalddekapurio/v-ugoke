@@ -83,7 +83,7 @@ Live2D のモデルを動画に使うときは、Live2D の規約(年間売上1,
 | Kokoro-82M(声) | Apache-2.0 |
 | misaki(英語の発音辞書と規則) | Apache-2.0 |
 | Open JTalk と辞書(日本語の読みとアクセント) | 修正BSD |
-| mei_normal.htsvoice(Open JTalk の起動用。声としては使いません) | CC BY 3.0 |
+| mei_normal.htsvoice(日本語の自然な間と抑揚の規則だけを使います。声としては使いません) | CC BY 3.0 |
 | ONNX Runtime Web(声を動かす部品) | MIT |
 | pixi.js / pixi-live2d-display | MIT |
 | ag-psd / JSZip / mp4-muxer | MIT |

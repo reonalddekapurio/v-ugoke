@@ -39,18 +39,20 @@ function load(say) {
     chunks.length = 0; say(0.94);
     ort.env.wasm.wasmPaths = new URL('../../vendor/ort/', import.meta.url).href;
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1)) : 1;
-    session = await ort.InferenceSession.create(new Uint8Array(await get('graph2.onnx')), { executionProviders: ['wasm'], externalData: [{ path: 'w.bin', data: new Uint8Array(full.buffer) }] });
+    session = await ort.InferenceSession.create(new Uint8Array(await get('graph3.onnx')), { executionProviders: ['wasm'], externalData: [{ path: 'w.bin', data: new Uint8Array(full.buffer) }] });
     say(1);
   })().catch(e => { loading = null; throw e; });
 }
 async function reader(lang) { return g2p[lang] = g2p[lang] || new G2P(await json(lang + '.json'), lang === 'gb'); }
 
-// parts: [symbol, pitch step (natural log), length] for every sound; keep = how much of its own melody the voice keeps
-async function sing(q, part, keep, lift) {
-  const V = voices[q.voice] = voices[q.voice] || new Float32Array(await get(`voice_${q.voice}.bin`)), S = part.filter(p => VOCAB[p[0]] !== undefined).slice(0, 508), n = S.length + 2; if (n < 3) return new Float32Array(0);
-  const row = (k, e) => new ort.Tensor('float32', Float32Array.from([e, ...S.map(p => p[k] + (k === 1 ? lift : 0)), e]), [1, n]);
+// part: [symbol, pitch (natural log), length in ms or 0, gap between words] for every sound; keep = how much of its own melody the voice keeps,
+// firm = how strongly the given lengths count
+async function sing(q, part, keep, lift, firm) {
+  const V = voices[q.voice] = voices[q.voice] || new Float32Array(await get(`voice_${q.voice}.bin`)), S = part.filter(p => VOCAB[p[0]] !== undefined).slice(0, 508).map(p => [...p]), n = S.length + 2; if (n < 3) return new Float32Array(0);
+  const row = (k, e, f) => new ort.Tensor('float32', Float32Array.from([e, ...S.map(f), e]), [1, n]), scale = 1.012 / 25 / q.speed;
+  const want = S.map(p => p[2] * scale); if (firm) S.forEach((p, i) => { if (p[3] && i + 1 < want.length) { want[i] = 0.35; want[i + 1] = Math.max(1.2, want[i + 1] - 0.8); } });   // the gap between two words is one frame, taken from the next sound
   const r = await session.run({ tokens: new ort.Tensor('int64', BigInt64Array.from([0, ...S.map(p => VOCAB[p[0]]), 0].map(BigInt)), [1, n]), style: new ort.Tensor('float32', V.slice((n - 3) * 256, (n - 2) * 256), [1, 256]), speed: new ort.Tensor('float32', [q.speed], [1]),
-    lift: row(1, lift), stretch: row(2, 1), tune: new ort.Tensor('float32', [keep, Math.log(MID[q.voice] || 190)], [2]) });
+    lift: row(1, lift, p => p[1] + lift), want: row(2, 0, (p, i) => want[i]), tune: new ort.Tensor('float32', [keep, Math.log(MID[q.voice] || 190), firm], [3]) });
   return Float32Array.from(r[session.outputNames[0]].data);
 }
 export async function handle(q, say) {
@@ -59,12 +61,12 @@ export async function handle(q, say) {
     if (q.type !== 'read') await load(p => say(p * 0.8));
     let got = 0; const mine = [...own].filter(([a, b]) => /[ぁ-ゖァ-ヺー]/.test(b));
     const { parts, ps } = await readJapanese(q.text, mine, get, n => { got += n; if (q.type !== 'read') say(Math.min(0.98, 0.8 + got / 24.2e6 * 0.18)); }, t => G.run(t, own).ps); if (q.type === 'read') return { ps, unsure: [] }; say(1);
-    const A = []; for (const p of parts) A.push(await sing(q, p, 0.25, q.lift || 0));
+    const A = []; for (const p of parts) A.push(await sing(q, p, 0.15, q.lift || 0, 0.6));
     const audio = new Float32Array(A.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of A) { audio.set(x, o); o += x.length; } return { ps, unsure: [], audio };
   }
   if (q.type === 'read') return G.run(q.text, own);
   await load(say); const { ps, unsure } = G.run(q.text, own);
-  return { ps, unsure, audio: await sing(q, [...ps].map(c => [c, 0, 1]), 1, 0) };
+  return { ps, unsure, audio: await sing(q, [...ps].map(c => [c, 0, 0, 0]), 1, 0, 0) };
 }
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
   let line = Promise.resolve();

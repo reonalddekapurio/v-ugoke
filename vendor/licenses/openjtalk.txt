@@ -1,4 +1,4 @@
-v-ugoke uses the reading part of Open JTalk (WebAssembly build by openjtalkjs, wrapper changed), its dictionary, and mei_normal.htsvoice (packed in vendor/openjtalk/dic.bin; required to start, never heard).
+v-ugoke uses the reading part of Open JTalk (WebAssembly build by openjtalkjs, wrapper changed), its dictionary, and mei_normal.htsvoice (packed in vendor/openjtalk/dic.bin; needed to start; js/speech/prosody.js also reads its timing and pitch rules. Its sound is never used).
 
 ## openjtalkjs (vendored, browser/WASM build only, under src/vendor/openjtalk/)
 
