@@ -2,8 +2,12 @@
 // The weights are stored as int8 (int16 for the part that decides timing and melody) with one scale per row and turned back into float32 here: a quarter of the download, full speed.
 import * as ort from '../../vendor/ort/ort.wasm.min.mjs';
 import { G2P } from './g2p.js';
+import { isJapanese, read as readJapanese } from './ja.js';
 const BASE = new URL('../../vendor/kokoro/', import.meta.url), STORE = 'v-ugoke-voice-1';
-const VOCAB = Object.fromEntries([...';:,.!?'].map((c, i) => [c, i + 1]).concat(Object.entries({ '—': 9, '…': 10, '"': 11, '(': 12, ')': 13, '“': 14, '”': 15, ' ': 16, A: 24, I: 25, O: 31, Q: 33, S: 35, T: 36, W: 39, Y: 41, 'ᵊ': 42, a: 43, b: 44, d: 46, e: 47, f: 48, h: 50, i: 51, j: 52, k: 53, l: 54, m: 55, n: 56, o: 57, p: 58, r: 60, s: 61, t: 62, u: 63, v: 64, w: 65, x: 66, z: 68, 'ɑ': 69, 'ɐ': 70, 'ɒ': 71, 'æ': 72, 'ɔ': 76, 'ð': 81, 'ʤ': 82, 'ə': 83, 'ɛ': 86, 'ɜ': 87, 'ɡ': 92, 'ɪ': 102, 'ŋ': 112, 'θ': 119, 'ɹ': 123, 'ɾ': 125, 'ʃ': 131, 'ʧ': 133, 'ʊ': 135, 'ʌ': 138, 'ʒ': 147, 'ʔ': 148, 'ˈ': 156, 'ˌ': 157, 'ː': 158, 'ᵻ': 177 })));
+const VOCAB = Object.fromEntries([...';:,.!?'].map((c, i) => [c, i + 1]).concat(Object.entries({ '—': 9, '…': 10, '"': 11, '(': 12, ')': 13, '“': 14, '”': 15, ' ': 16, A: 24, I: 25, O: 31, Q: 33, S: 35, T: 36, W: 39, Y: 41, 'ᵊ': 42, a: 43, b: 44, d: 46, e: 47, f: 48, h: 50, i: 51, j: 52, k: 53, l: 54, m: 55, n: 56, o: 57, p: 58, r: 60, s: 61, t: 62, u: 63, v: 64, w: 65, x: 66, z: 68, 'ɑ': 69, 'ɐ': 70, 'ɒ': 71, 'æ': 72, 'ɔ': 76, 'ð': 81, 'ʤ': 82, 'ə': 83, 'ɛ': 86, 'ɜ': 87, 'ɡ': 92, 'ɪ': 102, 'ŋ': 112, 'θ': 119, 'ɹ': 123, 'ɾ': 125, 'ʃ': 131, 'ʧ': 133, 'ʊ': 135, 'ʌ': 138, 'ʒ': 147, 'ʔ': 148, 'ˈ': 156, 'ˌ': 157, 'ː': 158, 'ᵻ': 177,
+  'ʣ': 18, 'ʥ': 19, 'ʦ': 20, 'ʨ': 21, 'ᵝ': 22, 'β': 75, 'ɕ': 77, 'ç': 78, 'ɨ': 101, 'ɯ': 110, 'ɲ': 114, 'ɴ': 115, 'ɸ': 118, 'ʲ': 164 })));
+// the middle pitch of every voice (Hz), around which Japanese accents move
+const MID = { af_aoede: 176, af_bella: 193, af_heart: 193, af_nicole: 150, af_sarah: 183, af_sky: 156, am_michael: 110, am_puck: 115, bf_emma: 181, bf_isabella: 206, cute_clear: 193, cute_jp: 242, cute_soft: 227 };
 
 async function get(name, onBytes) {
   const url = new URL(name, BASE).href; let store = null;
@@ -35,23 +39,32 @@ function load(say) {
     chunks.length = 0; say(0.94);
     ort.env.wasm.wasmPaths = new URL('../../vendor/ort/', import.meta.url).href;
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1)) : 1;
-    session = await ort.InferenceSession.create(new Uint8Array(await get('graph.onnx')), { executionProviders: ['wasm'], externalData: [{ path: 'w.bin', data: new Uint8Array(full.buffer) }] });
+    session = await ort.InferenceSession.create(new Uint8Array(await get('graph2.onnx')), { executionProviders: ['wasm'], externalData: [{ path: 'w.bin', data: new Uint8Array(full.buffer) }] });
     say(1);
   })().catch(e => { loading = null; throw e; });
 }
 async function reader(lang) { return g2p[lang] = g2p[lang] || new G2P(await json(lang + '.json'), lang === 'gb'); }
 
+// parts: [symbol, pitch step (natural log), length] for every sound; keep = how much of its own melody the voice keeps
+async function sing(q, part, keep, lift) {
+  const V = voices[q.voice] = voices[q.voice] || new Float32Array(await get(`voice_${q.voice}.bin`)), S = part.filter(p => VOCAB[p[0]] !== undefined).slice(0, 508), n = S.length + 2; if (n < 3) return new Float32Array(0);
+  const row = (k, e) => new ort.Tensor('float32', Float32Array.from([e, ...S.map(p => p[k] + (k === 1 ? lift : 0)), e]), [1, n]);
+  const r = await session.run({ tokens: new ort.Tensor('int64', BigInt64Array.from([0, ...S.map(p => VOCAB[p[0]]), 0].map(BigInt)), [1, n]), style: new ort.Tensor('float32', V.slice((n - 3) * 256, (n - 2) * 256), [1, 256]), speed: new ort.Tensor('float32', [q.speed], [1]),
+    lift: row(1, lift), stretch: row(2, 1), tune: new ort.Tensor('float32', [keep, Math.log(MID[q.voice] || 190)], [2]) });
+  return Float32Array.from(r[session.outputNames[0]].data);
+}
 export async function handle(q, say) {
   const lang = q.voice[0] === 'b' ? 'gb' : 'us', G = await reader(lang), own = new Map(q.words || []);
+  if (isJapanese(q.text)) {
+    if (q.type !== 'read') await load(p => say(p * 0.8));
+    let got = 0; const mine = [...own].filter(([a, b]) => /[ぁ-ゖァ-ヺー]/.test(b));
+    const { parts, ps } = await readJapanese(q.text, mine, get, n => { got += n; if (q.type !== 'read') say(Math.min(0.98, 0.8 + got / 24.2e6 * 0.18)); }, t => G.run(t, own).ps); if (q.type === 'read') return { ps, unsure: [] }; say(1);
+    const A = []; for (const p of parts) A.push(await sing(q, p, 0.25, q.lift || 0));
+    const audio = new Float32Array(A.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of A) { audio.set(x, o); o += x.length; } return { ps, unsure: [], audio };
+  }
   if (q.type === 'read') return G.run(q.text, own);
-  await load(say);
-  const { ps, unsure } = G.run(q.text, own);
-  const V = voices[q.voice] = voices[q.voice] || new Float32Array(await get(`voice_${q.voice}.bin`));
-  const ids = [...ps].map(c => VOCAB[c]).filter(v => v !== undefined).slice(0, 508); if (!ids.length) return { ps, unsure, audio: new Float32Array(0) };
-  const input = Object.fromEntries(session.inputNames.map(n => [n, /tok|ids/.test(n) ? new ort.Tensor('int64', BigInt64Array.from([0, ...ids, 0].map(BigInt)), [1, ids.length + 2])
-    : n === 'style' ? new ort.Tensor('float32', V.slice((ids.length - 1) * 256, ids.length * 256), [1, 256]) : new ort.Tensor('float32', [q.speed], [1])]));
-  const r = await session.run(input);
-  return { ps, unsure, audio: Float32Array.from(r[session.outputNames[0]].data) };
+  await load(say); const { ps, unsure } = G.run(q.text, own);
+  return { ps, unsure, audio: await sing(q, [...ps].map(c => [c, 0, 1]), 1, 0) };
 }
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
   let line = Promise.resolve();

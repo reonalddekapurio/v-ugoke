@@ -68,7 +68,7 @@ export function melody(x, times, range) {                     // times = how muc
 }
 
 function biquad(x, b0, b1, b2, a0, a1, a2) { let p = 0, q = 0, r = 0, s = 0; for (let i = 0; i < x.length; i++) { const v = x[i], y = (b0 * v + b1 * p + b2 * q - a1 * r - a2 * s) / a0; q = p; p = v; s = r; r = y; x[i] = y; } }
-function clear(x) {                                           // less mud, a little more air
+export function clear(x) {                                           // less mud, a little more air
   const w = f => 2 * Math.PI * f / RATE; let c = Math.cos(w(110)), a = Math.sin(w(110)) / 1.414; biquad(x, (1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + a, -2 * c, 1 - a);
   let A = 10 ** (-2 / 40); c = Math.cos(w(350)); a = Math.sin(w(350)) / 2; biquad(x, 1 + a * A, -2 * c, 1 - a * A, 1 + a / A, -2 * c, 1 - a / A);
   A = 10 ** (2.5 / 40); c = Math.cos(w(6500)); a = Math.sin(w(6500)) / 1.414; const s = 2 * Math.sqrt(A) * a;

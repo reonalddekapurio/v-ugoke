@@ -1,5 +1,6 @@
 // セリフから声を作る: type lines, choose a voice, hear them, hand the whole thing to the lip sync.
-import { resample, shape } from './shape.js';
+import { clear, resample, shape } from './shape.js';
+import { isJapanese } from './ja.js';
 const $ = id => document.getElementById(id), RATE = 24000, KEY = 'vugoke:script';
 // the first three are blends of Kokoro voices, made younger by shape.js
 export const VOICES = [['cute_jp', 'お姉さん・日本人らしい(おすすめ)'], ['cute_soft', 'かわいい・ふんわり'], ['cute_clear', 'かわいい・英語が自然'], ['af_heart', '自然・落ち着き'], ['af_bella', '明るめ'], ['af_aoede', 'やわらかめ'], ['af_sarah', 'はっきり'], ['af_sky', '軽め'], ['af_nicole', 'ささやき声'], ['bf_emma', 'イギリス英語・上品'], ['bf_isabella', 'イギリス英語・落ち着き'], ['am_michael', '男性・落ち着き'], ['am_puck', '男性・明るめ']];
@@ -46,7 +47,7 @@ export function wav(x) {
 
 // ---------- the panel ----------
 export function initStudio({ expressions, context, status, onVoice, save, stopApp }) {
-  let D = { v: 'cute_jp', pitch: 0, speed: 0.95, lines: [{ t: "Wake up, human. It's Saturday.", ex: 'soft', gap: 0.4 }, { t: "Today, we're going somewhere most tourists never see.", ex: 'idea', gap: 0.4 }], words: [] };
+  let D = { v: 'cute_jp', pitch: 0, speed: 0.95, lines: [{ t: "Wake up, human. It's Saturday.", ex: 'soft', gap: 0.4 }, { t: "Today, we're going somewhere most tourists never see.", ex: 'idea', gap: 0.4 }, { t: '今日は、観光客があまり来ない場所に行くよ。', ex: 'happy', gap: 0.4 }], words: [] };
   try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && Array.isArray(o.lines) && o.lines.length) D = { ...D, ...o }; } catch (e) { /* first visit */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* private window */ } };
   const made = new Map(), unsure = new Map(); let busy = false, node = null, stop = false;
@@ -76,7 +77,7 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
     box.textContent = '';
     D.lines.forEach((l, i) => {
       const li = document.createElement('li');
-      li.innerHTML = `<button class="btn small say-play" aria-label="${i + 1}行目を再生">▶</button><textarea rows="1" spellcheck="false" lang="en" placeholder="英語のセリフ" aria-label="${i + 1}行目のセリフ"></textarea><button class="say-del" aria-label="${i + 1}行目を消す">×</button>
+      li.innerHTML = `<button class="btn small say-play" aria-label="${i + 1}行目を再生">▶</button><textarea rows="1" spellcheck="false" placeholder="日本語か英語のセリフ" aria-label="${i + 1}行目のセリフ"></textarea><button class="say-del" aria-label="${i + 1}行目を消す">×</button>
         <div class="say-opt"><label>表情 <select aria-label="${i + 1}行目の表情"><option value="">そのまま</option>${expressions.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label><label>間 <input type="number" min="0" max="10" step="0.1" aria-label="${i + 1}行目のあとの間(秒)"> 秒</label></div>`;
       const ta = li.querySelector('textarea'), sel = li.querySelector('select'), gap = li.querySelector('input');
       ta.value = l.t; sel.value = l.ex || ''; gap.value = l.gap;
@@ -107,7 +108,7 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
   function drawWords() {
     const ul = $('say-words'); ul.textContent = '';
     D.words.forEach((w, i) => {
-      const li = document.createElement('li'); li.innerHTML = '<input type="text" placeholder="単語" aria-label="単語"><span>→</span><input type="text" placeholder="読み(ローマ字)" aria-label="読み"><button class="say-del" aria-label="消す">×</button>';
+      const li = document.createElement('li'); li.innerHTML = '<input type="text" placeholder="単語" aria-label="単語"><span>→</span><input type="text" placeholder="読み" aria-label="読み"><button class="say-del" aria-label="消す">×</button>';
       const [a, b] = li.querySelectorAll('input'); a.value = w[0]; b.value = w[1];
       a.addEventListener('change', () => { w[0] = a.value.trim(); keep(); stale(); }); b.addEventListener('change', () => { w[1] = b.value.trim(); keep(); stale(); });
       li.querySelector('button').addEventListener('click', () => { D.words.splice(i, 1); keep(); stale(); drawWords(); }); ul.appendChild(li);
@@ -121,13 +122,14 @@ export function initStudio({ expressions, context, status, onVoice, save, stopAp
   }
 
   // ---------- making the voice ----------
-  const progress = p => { const on = p < 1; $('say-bar').hidden = !on; $('say-fill').style.width = p * 100 + '%'; if (on) $('say-state').textContent = `声のデータを準備中 ${Math.round(p * 100)}%(初回だけ・約110MB)`; };
+  const progress = p => { const on = p < 1; $('say-bar').hidden = !on; $('say-fill').style.width = p * 100 + '%'; if (on) $('say-state').textContent = `声のデータを準備中 ${Math.round(p * 100)}%(初回だけ・英語 約110MB、日本語はさらに約24MB)`; };
   async function speak(l) {
     const k = keyOf(l); if (made.has(k)) return made.get(k);
-    if (/[぀-ヿ一-鿿]/.test(l.t)) throw new Error('この声は英語だけに対応しています。日本語の行を英語にしてください');
     const S = SHAPE[D.v], fast = S ? S.form : 2 ** (D.pitch / 12);   // spoken slower, then played faster
-    const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed * (S && S.pace || 1) / fast, words: words() }, progress);
-    const x = tidy(S ? shape(r.audio, S, D.pitch) : resample(r.audio, fast)); unsure.set(l.t.trim(), r.unsure); if (made.size > 200) made.delete(made.keys().next().value); made.set(k, x); return x;
+    // Japanese: the voice sings the right accents itself, so the pitch is set there and not afterwards
+    const ja = isJapanese(l.t), lift = ja && S ? Math.log(2) * (S.semi + D.pitch) / 12 - Math.log(S.form) : 0;
+    const r = await ask({ type: 'say', text: l.t.trim(), voice: D.v, speed: D.speed * (S && S.pace || 1) * (ja ? 1.1 : 1) / fast, lift, words: words() }, progress);
+    const x = tidy(ja && S ? clear(resample(r.audio, S.form)) : S ? shape(r.audio, S, D.pitch) : resample(r.audio, fast)); unsure.set(l.t.trim(), r.unsure); if (made.size > 200) made.delete(made.keys().next().value); made.set(k, x); return x;
   }
   function hush() { if (heard) quiet(); if (node) { node.onended = null; try { node.stop(); } catch (e) { /* already over */ } node = null; } for (const b of box.querySelectorAll('.say-play')) b.textContent = '▶'; }
   async function preview(i) {

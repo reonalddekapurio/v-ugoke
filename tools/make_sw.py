@@ -19,7 +19,7 @@ for d, dirs, fs in os.walk(ROOT):
         rel = os.path.relpath(os.path.join(d, f), ROOT).replace(os.sep, '/')
         if rel.startswith('models/') and rel != 'models/index.json': continue     # characters are not part of the public app
         if f in SKIP_FILES or rel.startswith('vendor/live2d/live2dcubismcore') or f.endswith('.md'): continue
-        big = rel.startswith(('vendor/kokoro/', 'vendor/ort/'))     # the voice (120 MB) is fetched on first use and kept by js/speech/worker.js
+        big = rel.startswith(('vendor/kokoro/', 'vendor/ort/', 'vendor/openjtalk/'))     # the voice (120 MB) is fetched on first use and kept by js/speech/worker.js
         if not big: files.append('./' + rel)
         with open(os.path.join(d, f), 'rb') as fh: h.update(rel.encode()); h.update(fh.read())
 files.insert(0, './')
@@ -35,7 +35,7 @@ self.addEventListener('activate', e => {{
 }});
 self.addEventListener('fetch', e => {{
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  const keep = e.request.url.includes('/vendor/ort/');         // the runtime of the voice: kept after its first use
+  const keep = /\\/vendor\\/(ort|openjtalk)\\//.test(e.request.url) && !e.request.url.endsWith('.bin');         // the runtime of the voice: kept after its first use
   e.respondWith(caches.match(e.request, {{ ignoreSearch: true }}).then(r => r || fetch(e.request).then(n => {{
     if (keep && n.ok) {{ const c = n.clone(); e.waitUntil(caches.open('v-ugoke-voice-1').then(s => s.put(e.request, c)).catch(() => {{}})); }}
     return n;

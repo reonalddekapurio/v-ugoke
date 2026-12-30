@@ -16,6 +16,7 @@ js/effects.js         演出(拡大・集中線など11種)。出力キャンバ
 js/speech/studio.js   「セリフから声を作る」画面。行ごとの再生・表情・間、声の高さと速さ、読み方の辞書。口パク側へ音声と表情の位置を渡す
 js/speech/worker.js   声の本体 Kokoro-82M を ort(wasm)で動かす。重みは int8/int16 で置き、読み込み時に float32 へ戻す(原版と同じ音になる)
 js/speech/g2p.js      英語の文 → 発音記号(misaki の移植)。日本の地名とローマ字は日本語読み
+js/speech/ja.js       日本語の文 → 発音記号+音ごとの高さ。読みとアクセントは OpenJTalk(vendor/openjtalk、wasm)。地名の読みは OWN に足す(’ = 声が下がる所)。正しい高さを graph2.onnx の入力 lift に渡すので、日本語では shape.js の高さ変更を使わない
 js/speech/shape.js    混ぜた声3種の仕上げ。響きを幼くし(再生速度)、高さと抑揚だけを別に変える(TD-PSOLA)。声のデータは Kokoro の声を混ぜて作ったもの(voice_cute_*.bin。soft = jf_alpha 半分 + af_bella 半分、jp = jf_alpha 7 : af_heart 3(ユーザーのキャラの声に決定。2026-12-28)、clear = 響きは af_bella、話し方は af_bella 6 : af_heart 4)
 js/export.js          声+背景動画+モデルを1コマずつ描いてMP4にする(WebCodecs + mp4-muxer)
 js/util.js            保存(localStorage / IndexedDB)、ファイル保存、zip展開など
@@ -52,7 +53,8 @@ docs/RIG_FORMAT.md    PNGリグの形式
 
 - 外部サーバーへの通信をしない(カメラ映像もモデルも端末の外に出さない)。ライブラリは vendor に置く
 - Live2D Cubism Core を同梱・コミットしない(`vendor/live2d/live2dcubismcore*.js` は .gitignore 済み)
-- 声のデータ(vendor/kokoro 約120MB と vendor/ort)は sw.js の一覧に入れない。使うときだけ読み、worker.js が Cache に残す。中身の形を変えたら worker.js の STORE の番号を上げる
+- 声のデータ(vendor/kokoro 約120MB、vendor/ort、vendor/openjtalk 約24MB)は sw.js の一覧に入れない。使うときだけ読み、worker.js が Cache に残す。中身の形を変えたら worker.js の STORE の番号を上げる(1つのファイルだけなら名前を変える。graph.onnx → graph2.onnx はその例)
+- vendor/kokoro/graph2.onnx は tools/voice_graph.py で作る(元のモデルに lift・stretch・tune の入力を足したもの。英語は lift 0・tune 1 で元と同じ声)
 - キャラの絵を GitHub に上げない。アーティファクトに反映するときは models/index.json を {"default":"koyuki"} にしたものを送る
 - 試験は `index.html?model=koyuki` で開く
 - ファイルを追加・変更したら `python3 tools/make_sw.py` を実行して sw.js を更新する
